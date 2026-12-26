@@ -128,3 +128,6 @@ svg text{fill:currentColor}.courbe circle:not([fill]){fill:currentColor}.energie
 .cEau .eau{gap:18px}.cEau .grand{overflow-wrap:normal;word-break:keep-all}.pc .cEau .grand{font-size:34px}.pc .cEau #bout{flex:0 1 auto;min-width:0}
 .jr.auj{--tinte:rgba(255,214,120,.3)}.nuit .jr.auj{--tinte:rgba(255,179,26,.16)}
 .carte:not(.flou),.jr:not(.flou){-webkit-backdrop-filter:none;backdrop-filter:none}.carte.flou,.jr.flou{-webkit-backdrop-filter:blur(var(--flou,11px));backdrop-filter:blur(var(--flou,11px))}
+/* Voltli marche sur le bord bas : une bande lui est réservée sous les panneaux */
+#masc{top:auto;bottom:0;transition-timing-function:linear}#jour,#vue{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}@keyframes saut{to{transform:translateY(-26px) scale(1.05)}}
+#masc.marche span{animation:plane 1.2s ease-in-out infinite alternate}@keyframes plane{to{transform:translateY(-10px)}}
