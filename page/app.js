@@ -4,7 +4,7 @@ import { etat, due } from '../moteur/etat.js'; import { niveau } from '../moteur
 import { PROGRAMME, prevues, prochaineCharge } from '../moteur/seances.js'; import { rangAcquis, force1 } from '../moteur/rangs.js';
 import { humeur } from '../moteur/humeur.js'; import { comprendre } from '../moteur/phrase.js';
 import { resumeWidget } from '../moteur/widget.js'; import { evenements as evs } from '../moteur/agenda.js'; import * as N from './nuage.js';
-import { recuperation, mesures, montreDu, detail, MUSCLES, bouteille, BOUTEILLE } from '../moteur/corps.js'; import { pointBudget, brief, matin } from '../moteur/budget.js'; import { forme, norme, place } from '../moteur/forme.js'; import * as S from './stock.js';
+import { recuperation, mesures, montreDu, detail, MUSCLES, bouteille, BOUTEILLE, doubleFinie } from '../moteur/corps.js'; import { pointBudget, brief, matin } from '../moteur/budget.js'; import { forme, norme, place } from '../moteur/forme.js'; import * as S from './stock.js';
 const P = new URLSearchParams(location.search), $ = s => document.querySelector(s);
 const decal = P.get('maintenant') ? new Date(P.get('maintenant')) - Date.now() : 0, mtn = () => new Date(Date.now() + decal);
 const h = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), JRS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
@@ -344,7 +344,7 @@ const ACTES = {
   aliment: d => { const [n, g] = ALIMENTS[d.id], f = champs(), [t, mis] = bascule(f.texte.value, n); f.texte.value = t; f.p.value = Math.max(0, +f.p.value + (mis ? g : -g)) || ''; puces(); },
   'suppr-repas': () => { S.ajouter({ type: 'annule', cible: plat.id, jour: J }, mtn()); ouvre(null); lireTout(); toast('Repas supprimé.'); rendre(true); },
   connecter: () => N.connecter(), synchro: () => synchro(), deconnecter: () => { if (confirm('Déconnecter cet appareil ? Tes données restent ici et dans OneDrive.')) { N.deconnecter(); rendre(true); } },
-  bouteille: d => { if (d.id === 'efface') regle(BOUTEILLE); else if (d.id === 'valide') verrouille(); else boire(d.id === 'finie' ? { reste: 0 } : { neuve: true }); }, energie: d => { S.ajouter({ type: 'mesure', cle: 'energie', valeur: +d.id, jour: J }, mtn()); lireTout(); rendre(true); },
+  bouteille: d => { if (d.id === 'efface') regle(BOUTEILLE); else if (d.id === 'valide') verrouille(); else if (doubleFinie(A, d.id, mtn())) toast('Déjà comptée.', bouteille(A).dernier.id); else boire(d.id === 'finie' ? { reste: 0 } : { neuve: true }); }, energie: d => { S.ajouter({ type: 'mesure', cle: 'energie', valeur: +d.id, jour: J }, mtn()); lireTout(); rendre(true); },
   info: d => { infoVue = infoVue === d.id ? null : d.id; rendre(true); }, courbe: d => { courbe = d.id; rendre(true); }, cal: d => { moisVu = d.id === 'mois' ? 0 : null; jourVu = J; choisi = null; rendre(true); }, mois: d => { moisVu = d.id === '0' ? 0 : moisVu + +d.id; rendre(true); }, 'voir-jour': d => { jourVu = d.id; rendre(true); },
   charges: d => { S.note('encours', { seance: d.id, jour: d.jour, sess: `${d.jour}-${d.id}-${Date.now().toString(36)}`, courte: false, passes: [] }); va('seance'); },
   montre: () => { S.note('montantsCaches', cache() ? null : true); rendre(true); }, 'ouvrir-budget': () => { const u = 'https://aminemeg.github.io/mon-budget/'; window.Pont ? Pont.ouvrir(u) : window.open(u, '_blank', 'noopener'); },

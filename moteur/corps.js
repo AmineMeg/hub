@@ -41,3 +41,5 @@ export function detail(seance, actions) {
   return { minutes: seance.minutes ?? null, metres: seance.metres ?? null, secondes: seance.secondes ?? null, allure: seance.metres && seance.secondes ? Math.round(seance.secondes / seance.metres * 100) : null,
     exercices: exos.map(x => ({ nom: x.nom, series: s.filter(a => a.exo === x.id).sort((a, b) => a.n - b.n).map(a => ({ charge: a.charge, reps: a.reps })) })).filter(x => x.series.length) };
 }
+/** Clics répétés sur « Bouteille finie » : personne ne vide deux bouteilles en une minute. */
+export const doubleFinie = (actions, bouton, maintenant) => { const d = bouteille(actions).dernier, age = d ? maintenant - new Date(d.t) : -1; return bouton === 'finie' && !d?.neuve && d?.reste === 0 && age >= 0 && age < 6e4; };
