@@ -131,3 +131,11 @@ svg text{fill:currentColor}.courbe circle:not([fill]){fill:currentColor}.energie
 /* Voltli marche sur le bord bas : une bande lui est réservée sous les panneaux */
 #masc{top:auto;bottom:0;transition-timing-function:linear}#jour,#vue{padding-bottom:calc(84px + env(safe-area-inset-bottom))!important}@keyframes saut{to{transform:translateY(-26px) scale(1.05)}}
 #masc.marche span{animation:plane 1.2s ease-in-out infinite alternate}@keyframes plane{to{transform:translateY(-10px)}}
+/* Budget du matin, sur la page Jour */
+.budget{display:flex;flex-direction:column;gap:10px}.budget .titre{gap:6px}.budget h3{font-size:13px;font-weight:600;color:var(--encre2);letter-spacing:0;margin-bottom:2px}.budget section+section{border-top:1px solid var(--trait);padding-top:9px}.budget .grand{font-size:25px}.budget section>small{display:block}.budget small{color:var(--encre2)}.budget button.petit{min-height:34px}
+.jauge.duo2{display:flex;margin:4px 0 6px}.jauge.duo2 div{border-radius:0;background:#6d4aff}.jauge.duo2 .neuf{background:#ffb31a}
+.peut{display:flex;flex-wrap:wrap;gap:5px;align-items:center;margin-top:8px;font-size:13px}.peut b{flex:0 0 100%}.peut span{padding:3px 9px;border-radius:12px}.peut .oui{background:rgba(52,199,89,.28)}.peut .non{background:rgba(255,69,58,.2)}
+.pc .grille .budget{grid-area:budget;justify-content:flex-start}
+.budget section>.note{margin-top:8px}.pc .grille:not(.sans):has(.budget){grid-template-columns:1.15fr 1.05fr 1.1fr 1.05fr;grid-template-rows:auto 1fr auto;grid-template-areas:"budget reperes forme trace" "budget reperes nuits pas" "afaire reperes nuits pas"}.pc .budget{gap:7px}.pc .budget section+section{padding-top:7px}.pc .grille:has(.budget) .forme{min-height:290px}
+.pc .grille.sans:has(.budget){grid-template-columns:repeat(3,1fr);grid-template-areas:"budget forme afaire"}
+@media(max-width:1279px){.pc .grille:not(.sans):has(.budget){grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"budget forme reperes" "budget afaire reperes" "trace nuits pas";grid-template-rows:auto}}

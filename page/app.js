@@ -4,7 +4,7 @@ import { etat, due } from '../moteur/etat.js'; import { niveau } from '../moteur
 import { PROGRAMME, prevues, prochaineCharge } from '../moteur/seances.js'; import { rangAcquis, force1 } from '../moteur/rangs.js';
 import { humeur } from '../moteur/humeur.js'; import { comprendre } from '../moteur/phrase.js';
 import { evenements as evs } from '../moteur/agenda.js'; import * as N from './nuage.js';
-import { recuperation, mesures, montreDu, detail, MUSCLES, bouteille, BOUTEILLE } from '../moteur/corps.js'; import { pointBudget, brief } from '../moteur/budget.js'; import { forme, norme, place } from '../moteur/forme.js'; import * as S from './stock.js';
+import { recuperation, mesures, montreDu, detail, MUSCLES, bouteille, BOUTEILLE } from '../moteur/corps.js'; import { pointBudget, brief, matin } from '../moteur/budget.js'; import { forme, norme, place } from '../moteur/forme.js'; import * as S from './stock.js';
 const P = new URLSearchParams(location.search), $ = s => document.querySelector(s);
 const decal = P.get('maintenant') ? new Date(P.get('maintenant')) - Date.now() : 0, mtn = () => new Date(Date.now() + decal);
 const h = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), JRS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
@@ -62,15 +62,15 @@ function vueJour() {
   const proch = !s && [0, 7].flatMap(n => seances(ajoute(lundi(J), n))).filter(x => x.jour > J && x.etat !== 'faite' && x.etat !== 'ratee').sort((a, b) => a.jour.localeCompare(b.jour))[0];
   const f = forme(duJour, J), nom = x => h(PROGRAMME[x.seance].nom), quand = proch && (proch.jour === ajoute(J, 1) ? 'demain' : new Date(proch.jour + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long' }));
   const suite = s ? (s.etat === 'faite' ? 'Séance faite, bien joué.' : `${nom(s)} à ${h(s.heure)}.`) : proch ? `Repos, prochaine séance ${quand} à ${h(proch.heure)}.` : 'Repos aujourd’hui.', maj = S.relit('derniere', null), vieux = maj && Date.now() - maj > 1296e5;
-  const a = avis(), info = (t, d, v, fond = '') => `<${v ? `button data-a="vue" data-id="${v}"` : 'div'} class="ligne" ${fond && `style="--pt:${fond}"`}><i class="puce"></i><span class="pousse">${t}</span><span class="gris">${d}</span></${v ? 'button' : 'div'}>`, b = bouteille(A), eau = mesures(A, J).eau;
+  const info = (t, d, v, fond = '') => `<${v ? `button data-a="vue" data-id="${v}"` : 'div'} class="ligne" ${fond && `style="--pt:${fond}"`}><i class="puce"></i><span class="pousse">${t}</span><span class="gris">${d}</span></${v ? 'button' : 'div'}>`, b = bouteille(A), eau = mesures(A, J).eau;
   const blocs = { forme: carteForme(), afaire: `<div class="carte afaire"><div class="rang titre"><h2 class="pousse">À faire</h2>${cases.length ? `<small>${cases.filter(Boolean).length} sur ${cases.length}</small>` : ''}</div>
   ${s && s.etat !== 'faite' ? `<button class="p" data-a="ouvrir-seance" data-id="${s.seance}">${S.relit('encours', null) ? 'Reprendre' : s.etat === 'rattrapage' ? 'Rattraper' : 'Commencer'} : ${nom(s)}</button>` : ''}
   ${qs.map(q => ligne(q.fait, 'quete', q.titre, q.report ? 'Hier' : q.heure ?? (q.principale ? 'Principale' : ''), q.ref)).join('')}
   ${[...evLe(J), ...autres(J)].map(e => info(h(e.titre), h(e.heure ?? 'Journée'), 'agenda', '#1e90f0')).join('')}
-  ${info('Eau', eau === null ? 'À noter' : `${litres(eau)} bus`, 'suivi', '#8ad4ff')}${a ? info('Budget', h(a.titre), 'budget', { bon: '#34c759', haut: '#ff453a', attente: '#b9b2c6' }[a.ton]) : ''}
+  ${info('Eau', eau === null ? 'À noter' : `${litres(eau)} bus`, 'suivi', '#8ad4ff')}
   <form data-f="quete" class="rang"><input name="t" maxlength="80" placeholder="Ajouter une quête" aria-label="Ajouter une quête" required><button class="petit p" aria-label="Ajouter">+</button></form></div>` };
   return `<header class="entete"><div class="pousse"><p class="date">${h(jolie(J))}, ${heureLocale(mtn())}</p><h1>${f ? { haut: 'Bien reposé.', normal: 'Journée normale.', bas: 'Vas-y doucement.' }[f.ton] : 'Bonne journée.'} <span>${suite}</span></h1></div></header>${vieux ? pied() : ''}
-  <div class="grille ${dernierJour(j => Object.keys(duJour(j)).length > 1) ? '' : 'sans'}">${blocs.forme}${blocs.afaire}${mode() === 'duo' ? '' : vueDroite()}</div>`;
+  <div class="grille ${dernierJour(j => Object.keys(duJour(j)).length > 1) ? '' : 'sans'}">${mode() === 'duo' && carteMatin() ? carteMatin() + blocs.afaire : `${blocs.forme}${carteMatin()}${blocs.afaire}`}${mode() === 'duo' ? '' : vueDroite()}</div>`;
 }
 /** Dernière synchro, sur chaque page. Au-delà de 36 h, c'est écrit en clair. */
 function pied() { if (S.estDemo) return '<p class="maj">Données d’exemple</p>'; const d = S.relit('derniere', null); if (!d) return '<p class="maj">Pas encore synchronisé</p>'; const vieux = Date.now() - d > 1296e5;
@@ -92,6 +92,19 @@ function carteEau(cl) {
 const boire = x => { essai = null; clearTimeout(minuteur); const a = S.ajouter({ type: 'bouteille', jour: J, ...x }, mtn()); lireTout(); rendre(true); toast(x.neuve ? 'Nouvelle bouteille.' : 'Eau verrouillée.', a.id); };
 const enH = x => `${Math.floor(Math.round(x * 60) / 60)} h ${String(Math.round(x * 60) % 60).padStart(2, '0')}`;
 const duJour = j => montreDu(A, j, S.relit('montre', null));
+/** Budget sur la page Jour : hier, l'effet sur le mois, puis ce qui est possible aujourd'hui. */
+function carteMatin() {
+  const b = S.relit('budget', null); if (!b) return ''; const m = matin(b, J, heureLocale(mtn())), nom = x => new Date(x + '-15T12:00').toLocaleDateString('fr-FR', { month: 'long' }), e = m.effet, d = m.jour, maj = n => n[0].toUpperCase() + n.slice(1);
+  const tete = `<div class="rang titre"><h2 class="pousse">Budget</h2>${surDuo ? `<button class="petit" data-a="montre">${cache() ? 'Voir' : 'Cacher'}</button>` : ''}<button class="petit" data-a="vue" data-id="budget">Détail</button></div>`;
+  if (m.attente) return `<div class="carte budget">${tete}<p>Le brief d’hier arrive après la mise à jour de 8 h, quand ton PC est allumé.</p></div>`;
+  const hier = m.hier.total ? `<p class="grand">${eur(m.hier.total)}</p><small>${m.hier.liste.slice(0, 3).map(o => `${h(o.nom)} ${eur(o.montant)}`).join(', ')}${m.hier.liste.length > 3 ? ` et ${m.hier.liste.length - 3} de plus` : ''}</small>` : `<p class="grand">${m.frais ? eur(0) : 'Rien reçu'}</p>${m.frais ? '' : '<small>Ton PC était peut-être éteint ce matin.</small>'}`;
+  const part = n => cache() ? 0 : Math.max(0, Math.min(100, 100 * n / (e.total || 1))), mois = `${e.total ? `<div class="jauge duo2"><div style="width:${part(e.avant)}%"></div><div class="neuf" style="width:${Math.min(part(e.apres) - part(e.avant), 100)}%"></div></div>` : ''}<p>${m.hier.total ? `${maj(nom(e.mois))} passe de ${eur(e.avant)} à <b>${eur(e.apres)}</b>` : `${maj(nom(e.mois))} : <b>${eur(e.apres)}</b>`}${e.total ? `, sur ${eur(e.total)} prévus` : ' dépensés'}.</p>${e.parJour !== undefined && e.parJour !== e.parJourAvant ? `<small>Ton maximum par jour passe de ${eur(e.parJourAvant)} à ${eur(e.parJour)}.</small>` : ''}`;
+  const puces = (l, c, f) => l.map(x => `<span class="${c}">${h(x.nom.split(/[,(]/)[0].trim())}${f(x)}</span>`).join('');
+  const auj = d ? `<p class="grand">${d.mois <= 0 ? 'L’essentiel seulement' : `${eur(d.reste)} au maximum`}</p><small>${d.mois <= 0 ? `Le budget du mois est dépassé de ${eur(-d.mois)}.` : `${d.deja ? `${eur(d.deja)} déjà dépensés aujourd’hui. ` : ''}Reste ${eur(d.mois)} pour ${d.jours} jour${d.jours > 1 ? 's' : ''}.`}</small>
+    ${d.oui.length ? `<p class="peut"><b>Tu peux</b>${puces(d.oui, 'oui', x => ` <small>reste ${eur(x.reste)}</small>`)}</p>` : ''}${d.non.length ? `<p class="peut"><b>Évite</b>${puces(d.non, 'non', x => x.raison === 'enveloppe finie' ? ' <small>fini</small>' : '')}</p>` : ''}${d.vital.length ? `<small class="note">${d.vital.map(x => h(x.nom.split(',')[0])).join(' et ')} : enveloppe finie, garde l’essentiel.</small>` : ''}${d.trou ? `<small class="note">Attention, ce mois est prévu avec ${eur(d.trou)} de trop par rapport à tes revenus.</small>` : ''}`
+    : `<p><b>Pas de limite pour ${nom(J.slice(0, 7))}</b> : aucun budget n’est prévu ce mois-ci.</p><small>Repère : une journée habituelle, c’est ${eur(m.hier.habituel)}.${m.ensuite ? ` En ${nom(m.ensuite.mois)}, ce sera ${eur(m.ensuite.parJour)} par jour.` : ''}</small>`;
+  return `<div class="carte budget">${tete}<section><h3>Hier</h3>${hier}</section><section><h3>Effet sur ton mois</h3>${mois}</section><section><h3>Aujourd’hui</h3>${auj}</section>${m.manque.length ? `<small class="manque">${m.manque.join(' et ')} n’a pas répondu : il peut manquer des dépenses.</small>` : ''}</div>`;
+}
 const lignesMontre = w => [w.sommeil && `${enH(w.sommeil)} de sommeil${w.profond ? `, dont ${enH(w.profond)} profond` : ''}`, w.pas && `${w.pas.toLocaleString('fr-FR')} pas`, w.repos && `pouls au repos ${nb(w.repos)}`, w.vfc && `VFC ${nb(w.vfc)} ms`].filter(Boolean);
 function cartesSuivi() {
   const w = duJour(J), m = mesures(A, J), n = x => nb(Math.round(x * 100) / 100); m.sommeil ??= w.sommeil ?? null;
@@ -149,7 +162,7 @@ function carteCorps() {
   return `<div class="carte cCorps"><h2>Mes muscles</h2><div class="corps">${sil('face', 'de face', ['pecs', 'epaules', 'biceps', 'quadriceps'])}${sil('dos', 'de dos', ['dos', 'epaules', 'triceps', 'lombaires', 'fessiers', 'ischios'])}</div>
   ${connus ? `<div class="legende"><span style="--c:#ff453a">Fatigué</span><span style="--c:#ffb31a">Ça revient</span><span style="--c:#34c759">Prêt</span></div>${l.length ? `<div class="recup">${l.map(([m, n]) => `<span><b>${n}</b> ${Math.round(R[m] * 100)} %</span>`).join('')}</div>` : '<p>Tout est récupéré.</p>'}` : '<p>Se colore après ta première séance.</p>'}<p class="gris">Estimation d’après tes séances.</p></div>`;
 }
-const vueDroite = () => `${carteReperes()}${carteCourbe()}${carteNuits()}${carteActivite()}`;
+const vueDroite = () => `${mode() === 'duo' && carteMatin() ? carteForme() : ''}${carteReperes()}${carteCourbe()}${carteNuits()}${carteActivite()}`;
 /** Ce qui se note à la main, hors de la page Jour. */
 function vueSuivi() {
   const js = Array.from({ length: 7 }, (_, i) => ajoute(J, i - 6)), v = js.map(j => mesures(A, j).eau), b = bouteille(A), max = Math.max(200, ...v.map(x => x ?? 0)), duJ = repasDu(A, J), c = cartesSuivi(); if (essai !== null && essai < b.reste) v[6] = (v[6] ?? 0) + b.reste - essai;

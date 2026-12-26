@@ -43,3 +43,18 @@ export function brief(b, aujourdhui, heure, eur) {
   const ko = b.banques.filter(x => !x.ok).map(x => x.nom); if (ko.length) l.push(`${ko.join(' et ')} n’a pas répondu au dernier essai : il peut manquer des dépenses.`);
   return { titre, ton: !t && !frais ? 'attente' : bon ? 'bon' : 'haut', lignes: l };
 }
+const HORS = ['dettes', 'frais', 'imprevus'], VITAL = ['courses', 'maison']; // se nourrir et se soigner : jamais « à éviter »
+/** Brief de la page Jour : hier, son effet sur le mois, et ce qui est possible aujourd'hui. Sans budget prévu, aucune limite n'est inventée. */
+export function matin(b, aujourdhui, heure) {
+  const frais = jourLocal(new Date(b.maj)) >= aujourdhui, mois = aujourdhui.slice(0, 7), jHier = ajoute(aujourdhui, -1), mHier = jHier.slice(0, 7), somme = f => arrondi(b.ops.filter(f).reduce((n, o) => n + o.montant, 0));
+  const nbJours = m => { const [a, n] = m.split('-').map(Number); return new Date(a, n, 0).getDate(); }, liste = b.ops.filter(o => o.jour === jHier).sort((x, y) => y.montant - x.montant), t = arrondi(liste.reduce((n, o) => n + o.montant, 0));
+  const r = { attente: !frais && heure < '09:00', frais, hier: { total: t, liste, habituel: objectifJour({ ...b, plans: {} }, jHier).montant }, manque: b.banques.filter(x => !x.ok).map(x => x.nom) };
+  // effet d'hier, sur le mois d'hier (le 1er, c'est encore le mois d'avant)
+  const apres = somme(o => o.jour.startsWith(mHier) && o.jour <= jHier), ph = b.plans[mHier]; r.effet = { mois: mHier, avant: arrondi(apres - t), apres, total: ph?.total ?? null };
+  const p = b.plans[mois]; r.jour = null; const sv = Object.keys(b.plans).filter(m => m > mois).sort()[0]; r.ensuite = sv ? { mois: sv, parJour: Math.floor(b.plans[sv].total / nbJours(sv)) } : null; if (!p) return r;
+  const jours = nbJours(mois) - +aujourdhui.slice(8) + 1, parJour = (avant, n) => Math.max(0, Math.floor((p.total - avant) / n)), veille = somme(o => o.jour.startsWith(mois) && o.jour < aujourdhui), deja = somme(o => o.jour === aujourdhui), reste = arrondi(p.total - veille - deja), max = parJour(veille, jours);
+  if (mHier === mois) { r.effet.parJourAvant = parJour(veille - t, jours + 1); r.effet.parJour = max; }
+  const oui = [], non = [], vital = []; for (const e of b.enveloppes.filter(e => !HORS.includes(e.id))) { const prevu = p.env[e.id] ?? 0, v = somme(o => o.jour.startsWith(mois) && o.jour <= aujourdhui && o.cat === e.id), l = { nom: e.nom, icone: e.icone };
+    if (VITAL.includes(e.id) && v >= prevu) { if (prevu) vital.push(l); } else if (!prevu) non.push({ ...l, raison: 'rien de prévu' }); else if (v >= prevu) non.push({ ...l, raison: 'enveloppe finie' }); else if (reste > 0) oui.push({ ...l, reste: Math.min(arrondi(prevu - v), reste) }); }
+  r.jour = { max, deja, reste: Math.max(0, arrondi(max - deja)), mois: reste, jours, total: p.total, oui: oui.sort((x, y) => y.reste - x.reste), non, vital, trou: p.reste < 0 ? -p.reste : 0 }; return r;
+}
