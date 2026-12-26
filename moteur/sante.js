@@ -6,7 +6,7 @@ function nombre(titre, mot) {
   return +m[1].replace(/\D/g, '') + (m[3] ? +`0.${m[3]}` : 0) + (m[4] ? +m[4] / 60 : 0);
 }
 const BORNES = { sommeil: [1, 16], vfc: [5, 300], repos: [25, 150], pas: [1, 100000], profond: [0.05, 8], paradoxal: [0.05, 8], leger: [0.05, 14], km: [0.01, 200], exercice: [1, 1440], etages: [1, 1000], actif: [1, 10000], oxygene: [70, 100], souffle: [5, 50], vo2: [10, 90] };
-const JOURNAL = ['sommeil', 'vfc', 'repos', 'pas', 'profond', 'paradoxal']; // l'historique long ; le reste ne couvre que les 7 jours de l'export
+const JOURNAL = ['sommeil', 'vfc', 'repos', 'pas', 'profond', 'paradoxal', 'leger', 'souffle', 'oxygene']; // l'historique long ; le reste ne couvre que les 7 jours de l'export
 /** « Bilan sommeil 7,5 vfc 52 repos 54 pas 8400 » : seules les valeurs présentes et plausibles comptent, un zéro vaut « pas de donnée ». */
 export function lireBilan({ titre }) {
   if (!/^\s*bilan\b/i.test(titre)) return null; const r = {};

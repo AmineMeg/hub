@@ -51,7 +51,7 @@ async function agendas({ api, stock, actions, aujourdhui, maintenant, seances })
 }
 /** Export de la montre : le plus récent entre le relais (Hub/relais.json) et le dossier OneDrive Hub/sante. Lecture seule. */
 async function montre({ api, telecharge, stock, actions, aujourdhui, maintenant, relais }) {
-  let vus = stock.lit('montreVus', {}); if (vus.v !== 2) vus = { v: 2 }; // relit tout quand le hub apprend de nouvelles mesures
+  let vus = stock.lit('montreVus', {}); if (vus.v !== 3) vus = { v: 3 }; // relit tout quand le hub apprend de nouvelles mesures
   const lus = [], garde = x => { if (x) lus.push(x); };
   const f = (await tout(api, '/me/drive/root:/Hub/sante:/children?$top=200').catch(() => [])).filter(x => /\.json$/i.test(x.name)).sort((a, b) => b.lastModifiedDateTime.localeCompare(a.lastModifiedDateTime))[0];
   if (f && vus.fichier !== f.eTag) { garde(lireExport(JSON.parse(await telecharge(f)))); vus.fichier = f.eTag; }
