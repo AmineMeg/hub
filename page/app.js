@@ -3,7 +3,7 @@ import { etat, due } from '../moteur/etat.js'; import { niveau } from '../moteur
 import { PROGRAMME, prevues, prochaineCharge } from '../moteur/seances.js'; import { rangAcquis, force1 } from '../moteur/rangs.js';
 import { humeur } from '../moteur/humeur.js'; import { comprendre } from '../moteur/phrase.js';
 import { evenements as evs } from '../moteur/agenda.js'; import * as N from './nuage.js';
-import { recuperation, mesures, montreDu, detail, MUSCLES } from '../moteur/corps.js'; import { pointBudget, brief } from '../moteur/budget.js'; import { forme, norme, place } from '../moteur/forme.js'; import * as S from './stock.js';
+import { recuperation, mesures, montreDu, detail, MUSCLES, bouteille, BOUTEILLE } from '../moteur/corps.js'; import { pointBudget, brief } from '../moteur/budget.js'; import { forme, norme, place } from '../moteur/forme.js'; import * as S from './stock.js';
 const P = new URLSearchParams(location.search), $ = s => document.querySelector(s);
 const decal = P.get('maintenant') ? new Date(P.get('maintenant')) - Date.now() : 0, mtn = () => new Date(Date.now() + decal);
 const h = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), JRS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
@@ -61,17 +61,27 @@ function vueJour() {
 /** Dernière synchro, sur chaque page. Au-delà de 36 h, c'est écrit en clair. */
 function pied() { if (S.estDemo) return '<p class="maj">Données d’exemple</p>'; const d = S.relit('derniere', null); if (!d) return '<p class="maj">Pas encore synchronisé</p>'; const vieux = Date.now() - d > 1296e5;
   return `<p class="maj ${vieux ? 'vieux' : ''}">${vieux ? 'Attention, pas de synchro depuis plus de 36 h. Dernière : ' : 'Mis à jour '}${new Date(d).toLocaleString('fr-FR', { ...(vieux || jourLocal(new Date(d)) !== jourLocal(new Date()) ? { weekday: 'long' } : {}), hour: '2-digit', minute: '2-digit' })}</p>`; }
-const VERRES = 8;
+const litres = cl => cl < 100 ? `${Math.round(cl)} cl` : `${nb(Math.round(cl) / 100)} l`;
+/** Bouteille de 1,5 l : le niveau se glisse au doigt. Le fond est à y = 192, le plein à y = 42. */
+const yEau = cl => 192 - cl, reste = cl => cl ? `Reste ${litres(cl)}` : 'Vide';
+const FORME = 'M27 14h16v12q0 6 9 13 8 6 8 16v128q0 11-11 11H21q-11 0-11-11V55q0-10 8-16 9-7 9-13z';
+function carteEau(cl) {
+  const b = bouteille(A), f = b.finies[J] ?? 0, d = b.dernier?.jour === J ? b.dernier : null, y = yEau(b.reste);
+  return `<div class="case large eau"><svg id="bout" viewBox="0 0 92 200" tabindex="0" role="slider" aria-label="Eau restante dans la bouteille" aria-valuemin="0" aria-valuemax="150" aria-valuenow="${b.reste}" aria-valuetext="${reste(b.reste)}"><clipPath id="vr"><path d="${FORME}"/></clipPath><path d="${FORME}" fill="#fff"/><g clip-path="url(#vr)"><g id="niv" transform="translate(0 ${y})"><rect width="70" height="200" fill="#2097cf"/><rect width="70" height="6" fill="#8fd3f2"/></g></g><path d="${FORME}" fill="none" stroke="#000" stroke-width="4" stroke-linejoin="round"/><rect x="25" y="3" width="20" height="12" rx="3" fill="#7434d8" stroke="#000" stroke-width="3"/>${[100, 50].map(c => `<path d="M46 ${yEau(c)}h12" stroke="#000" stroke-width="2.5"/><text x="66" y="${yEau(c) + 4}">${c === 100 ? '1 l' : '50'}</text>`).join('')}<g id="poi" transform="translate(0 ${y})"><path d="M4 0h62" stroke="#000" stroke-width="3"/><circle cx="35" r="9" fill="#ffc737" stroke="#000" stroke-width="3"/><path d="M32-2l3-3 3 3M32 2l3 3 3-3" fill="none" stroke="#000" stroke-width="1.8"/></g></svg>
+  <div class="pousse"><b>Eau</b><p class="grand">${cl === null ? 'Pas noté' : `${litres(cl)}`}</p><small>${f ? `${f} bouteille${f > 1 ? 's' : ''} finie${f > 1 ? 's' : ''} aujourd’hui` : cl === null ? 'Glisse le niveau de ta bouteille' : 'bus aujourd’hui'}</small><p id="reste">${reste(b.reste)}</p>
+  <div class="boutons"><button class="petit v" data-a="bouteille" data-id="finie">Bouteille finie</button>${b.reste < BOUTEILLE && b.dernier.jour !== J ? '<button class="petit" data-a="bouteille" data-id="neuve">Nouvelle bouteille</button>' : ''}${d ? `<button class="petit" data-a="annuler" data-id="${h(d.id)}">Annuler</button>` : ''}</div></div></div>`;
+}
+const boire = x => { S.ajouter({ type: 'bouteille', jour: J, ...x }, mtn()); lireTout(); rendre(true); };
 const enH = x => `${Math.floor(Math.round(x * 60) / 60)} h ${String(Math.round(x * 60) % 60).padStart(2, '0')}`;
 const duJour = j => montreDu(A, j, S.relit('montre', null));
 const lignesMontre = w => [w.sommeil && `${enH(w.sommeil)} de sommeil${w.profond ? `, dont ${enH(w.profond)} profond` : ''}`, w.pas && `${w.pas.toLocaleString('fr-FR')} pas`, w.repos && `pouls au repos ${nb(w.repos)}`, w.vfc && `VFC ${nb(w.vfc)} ms`].filter(Boolean);
 function carteSuivi() {
-  const w = duJour(J), m = mesures(A, J); m.sommeil ??= w.sommeil ?? null; const v = m.eau ?? 0, n = x => nb(Math.round(x * 100) / 100), y = 62 - 52 * Math.min(1, v / VERRES);
+  const w = duJour(J), m = mesures(A, J); m.sommeil ??= w.sommeil ?? null; const n = x => nb(Math.round(x * 100) / 100);
   return `<div class="carte suivre"><h2>Mon suivi</h2><div class="cases">
-  <div class="case"><button class="verre" data-a="eau" data-id="1" aria-label="Ajouter un verre d’eau"><svg viewBox="0 0 56 70"><clipPath id="vr"><path d="M7 6h42l-5 58H12z"/></clipPath><path d="M7 6h42l-5 58H12z" fill="#fff"/><g clip-path="url(#vr)"><rect x="0" y="${y}" width="56" height="70" fill="#2097cf"/><path d="M0 ${y}q14-6 28 0t28 0v5H0z" fill="#8fd3f2"/></g><path d="M7 6h42l-5 58H12z" fill="none" stroke="#000" stroke-width="4" stroke-linejoin="round"/><path d="M15 14l3 34" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8"/></svg></button><div><b>Eau</b><p>${m.eau === null ? 'Pas noté' : `${v} / ${VERRES} verres`}</p>${v ? '<button class="petit" data-a="eau" data-id="-1" aria-label="Retirer un verre">−</button>' : ''}</div></div>
+  ${carteEau(m.eau)}
   <form class="case col" data-f="mesure" data-cle="proteines"><b>Protéines${m.proteines === null ? '' : ` : ${n(m.proteines)} g`}</b><div class="rang"><input name="v" type="number" inputmode="numeric" min="1" max="300" placeholder="g" aria-label="Protéines en grammes" required><button class="petit v">+</button></div></form>
   ${w.sommeil ? '' : `<form class="case col" data-f="mesure" data-cle="sommeil"><b>Sommeil${m.sommeil === null ? '' : ` : ${enH(m.sommeil)}`}</b><div class="rang"><input name="v" type="number" inputmode="decimal" min="0" max="16" step="0.25" placeholder="heures" aria-label="Heures dormies" required><button class="petit v">OK</button></div></form>`}
-  <div class="case col${w.sommeil ? ' large' : ''}"><b>Énergie</b><div class="energie">${[1, 2, 3, 4, 5].map(i => `<button class="${m.energie >= i ? 'on' : ''}" data-a="energie" data-id="${i}" aria-label="Énergie ${i} sur 5" aria-pressed="${m.energie === i}">${i}</button>`).join('')}</div></div></div></div>`;
+  <div class="case col${w.sommeil ? '' : ' large'}"><b>Énergie</b><div class="energie">${[1, 2, 3, 4, 5].map(i => `<button class="${m.energie >= i ? 'on' : ''}" data-a="energie" data-id="${i}" aria-label="Énergie ${i} sur 5" aria-pressed="${m.energie === i}">${i}</button>`).join('')}</div></div></div></div>`;
 }
 /** Santé : une conclusion, puis chaque mesure par rapport à ta normale. Un jour sans donnée reste vide, jamais à zéro. */
 const ent = x => Math.round(x).toLocaleString('fr-FR'), dix = x => nb(Math.round(x * 10) / 10), MES = { vfc: ['Variabilité cardiaque', 'ms', ent], repos: ['Pouls au repos', 'bpm', ent], souffle: ['Respiration', '/min', dix], oxygene: ['Oxygène', '%', ent] };
@@ -142,7 +152,7 @@ function vueSeance() {
 let moisVu = null, jourVu = null;
 const minsec = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 function carteJour(j) {
-  const faites = A.filter(a => a.type === 'seance' && a.jour === j), prevue = seances(lundi(j)).filter(s => s.jour === j && s.etat !== 'faite'), m = mesures(A, j), notes = [m.eau !== null && `${m.eau} verre${m.eau > 1 ? 's' : ''} d’eau`, m.proteines !== null && `${nb(m.proteines)} g de protéines`, m.sommeil !== null && `${nb(m.sommeil)} h de sommeil`, m.energie !== null && `énergie ${m.energie}/5`].filter(Boolean), tenue = lignesMontre(duJour(j));
+  const faites = A.filter(a => a.type === 'seance' && a.jour === j), prevue = seances(lundi(j)).filter(s => s.jour === j && s.etat !== 'faite'), m = mesures(A, j), notes = [m.eau !== null && `${litres(m.eau)} d’eau`, m.proteines !== null && `${nb(m.proteines)} g de protéines`, m.sommeil !== null && `${nb(m.sommeil)} h de sommeil`, m.energie !== null && `énergie ${m.energie}/5`].filter(Boolean), tenue = lignesMontre(duJour(j));
   const une = s => { const d = detail(s, A); return `<div class="fait-le"><h3>${h(PROGRAMME[s.seance]?.nom ?? s.seance)}</h3>${d.metres ? `<p>${d.metres.toLocaleString('fr-FR')} m${d.secondes ? ` en ${minsec(d.secondes)}, soit ${minsec(d.allure)} aux 100 m` : ''}</p>` : d.minutes ? `<p>${d.minutes} min, d’après ta montre</p>` : ''}${d.exercices.map(x => `<p><b>${h(x.nom)}</b> ${x.series.map(z => `${nb(z.charge)} kg × ${z.reps}`).join(', ')}</p>`).join('')}${s.seance !== 'natation' && !d.exercices.length ? `<p class="gris">Charges non notées.</p><button class="petit" data-a="charges" data-id="${s.seance}" data-jour="${j}">Ajouter mes charges</button>` : ''}</div>`; };
   const ev = [...evLe(j), ...autres(j)];
   return `<div class="carte"><h2>${h(jolie(j))}</h2>${faites.map(une).join('')}${prevue.map(s => `<p>${h(PROGRAMME[s.seance].nom)}, ${s.etat === 'ratee' ? 'manquée' : `prévue à ${h(s.heure)}`}</p>`).join('')}${ev.map(e => `<p>${h(e.heure ?? '')} ${h(e.titre)}</p>`).join('')}${notes.length ? `<p class="gris">Suivi : ${notes.join(', ')}.</p>` : ''}${tenue.length ? `<p class="gris">Montre : ${tenue.join(', ')}.</p>` : ''}${tenue.length + faites.length + prevue.length + ev.length + notes.length ? '' : '<p>Rien ce jour-là.</p>'}</div>`;
@@ -239,7 +249,7 @@ function finSeance(c, extra) {
 }
 const ACTES = {
   connecter: () => N.connecter(), synchro: () => synchro(), deconnecter: () => { if (confirm('Déconnecter cet appareil ? Tes données restent ici et dans OneDrive.')) { N.deconnecter(); rendre(true); } },
-  eau: d => { S.ajouter({ type: 'mesure', cle: 'eau', valeur: +d.id, jour: J }, mtn()); lireTout(); rendre(true); }, energie: d => { S.ajouter({ type: 'mesure', cle: 'energie', valeur: +d.id, jour: J }, mtn()); lireTout(); rendre(true); },
+  bouteille: d => boire(d.id === 'finie' ? { reste: 0 } : { neuve: true }), energie: d => { S.ajouter({ type: 'mesure', cle: 'energie', valeur: +d.id, jour: J }, mtn()); lireTout(); rendre(true); },
   info: d => { infoVue = infoVue === d.id ? null : d.id; rendre(true); }, courbe: d => { courbe = d.id; rendre(true); }, cal: d => { moisVu = d.id === 'mois' ? 0 : null; jourVu = J; choisi = null; rendre(true); }, mois: d => { moisVu = d.id === '0' ? 0 : moisVu + +d.id; rendre(true); }, 'voir-jour': d => { jourVu = d.id; rendre(true); },
   charges: d => { S.note('encours', { seance: d.id, jour: d.jour, sess: `${d.jour}-${d.id}-${Date.now().toString(36)}`, courte: false, passes: [] }); va('seance'); },
   montre: () => { visible = cache() ? Date.now() + 15000 : 0; rendre(true); setTimeout(rendre, 15100); }, 'ouvrir-budget': () => { const u = 'https://aminemeg.github.io/mon-budget/'; window.Pont ? Pont.ouvrir(u) : window.open(u, '_blank', 'noopener'); },
@@ -273,6 +283,15 @@ const FORMES = {
 
 const repos = () => S.note('repos', Date.now() + 90000);
 setInterval(() => { const e = $('#repos'); if (!e) return; const s = Math.ceil((S.relit('repos', 0) - Date.now()) / 1000); e.hidden = s < -20; e.textContent = s > 0 ? `Repos ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'C’est reparti'; }, 250);
+/** Niveau de la bouteille : suit le doigt, s'enregistre au relâchement, arrondi à 5 cl. */
+let verse = null;
+const versNiveau = (e, z) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(z.getScreenCTM().inverse()); return Math.max(0, Math.min(BOUTEILLE, Math.round((192 - p.y) / 5) * 5)); };
+const montreNiveau = cl => { for (const id of ['niv', 'poi']) document.getElementById(id)?.setAttribute('transform', `translate(0 ${yEau(cl)})`); $('#reste').textContent = reste(cl); };
+document.addEventListener('pointerdown', e => { const z = e.target.closest?.('#bout'); if (!z || e.button) return; z.setPointerCapture(e.pointerId); verse = { z, cl: versNiveau(e, z) }; montreNiveau(verse.cl); });
+document.addEventListener('pointermove', e => { if (verse) { verse.cl = versNiveau(e, verse.z); montreNiveau(verse.cl); } });
+document.addEventListener('pointerup', () => { if (!verse) return; const { cl } = verse; verse = null; if (cl !== bouteille(A).reste) boire({ reste: cl }); });
+document.addEventListener('pointercancel', () => { if (verse) { verse = null; montreNiveau(bouteille(A).reste); } });
+document.addEventListener('keydown', e => { if (e.target.id !== 'bout') return; const p = { ArrowDown: -10, ArrowLeft: -10, ArrowUp: 10, ArrowRight: 10 }[e.key]; if (!p) return; e.preventDefault(); const a = bouteille(A).reste, cl = Math.max(0, Math.min(BOUTEILLE, a + p)); if (cl !== a) { boire({ reste: cl }); $('#bout')?.focus(); } });
 document.addEventListener('click', e => { touche = Date.now(); const b = e.target.closest('[data-a]'); if (b && b.tagName !== 'FORM') ACTES[b.dataset.a]?.(b.dataset); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target; if (FORMES[f.dataset.f]?.(f.elements, f.dataset) !== false) { document.activeElement?.blur(); rendre(true); } });
 document.addEventListener('change', e => { if (e.target.dataset.c === 'seance') { choisi = e.target.value; rendre(true); } });

@@ -13,10 +13,23 @@ export function recuperation(actions, maintenant) {
   }
   return Object.fromEntries(Object.keys(MUSCLES).map(m => [m, der[m] ? Math.max(0, Math.min(1, (maintenant - der[m]) / 36e5 / (HEURES[m] ?? 72))) : null]));
 }
-/** Suivi noté à la main. Eau et protéines s'additionnent, sommeil et énergie gardent la dernière valeur. null : rien noté. */
+export const BOUTEILLE = 150, VERRE = 25; // en cl
+/** Bouteille en cours, tous jours confondus. Chaque niveau noté compte ce qui a été bu depuis le précédent, au jour où on le note.
+ *  Un niveau 0 finit la bouteille et la suivante est pleine ; `neuve` repart d'une pleine sans rien compter. */
+export function bouteille(actions) {
+  let reste = BOUTEILLE, dernier = null; const bu = {}, finies = {};
+  for (const a of actions) {
+    if (a.type !== 'bouteille') continue; dernier = a; if (a.neuve) { reste = BOUTEILLE; continue; }
+    const n = Math.max(0, Math.min(BOUTEILLE, a.reste)); bu[a.jour] = Math.max(0, (bu[a.jour] ?? 0) + reste - n); reste = n;
+    if (n === 0) { finies[a.jour] = (finies[a.jour] ?? 0) + 1; reste = BOUTEILLE; }
+  }
+  return { reste, bu, finies, dernier };
+}
+/** Suivi noté à la main, eau en cl (les anciens verres comptent 25 cl). Eau et protéines s'additionnent, sommeil et énergie gardent la dernière valeur. null : rien noté. */
 export function mesures(actions, jour) {
   const r = { eau: null, proteines: null, sommeil: null, energie: null };
-  for (const a of actions) if (a.type === 'mesure' && a.jour === jour && a.cle in r) r[a.cle] = ['eau', 'proteines'].includes(a.cle) ? Math.max(0, (r[a.cle] ?? 0) + a.valeur) : a.valeur;
+  for (const a of actions) if (a.type === 'mesure' && a.jour === jour && a.cle in r) r[a.cle] = ['eau', 'proteines'].includes(a.cle) ? Math.max(0, (r[a.cle] ?? 0) + a.valeur * (a.cle === 'eau' ? VERRE : 1)) : a.valeur;
+  const b = bouteille(actions).bu[jour]; if (b !== undefined) r.eau = (r.eau ?? 0) + b;
   return r;
 }
 /** Dernières valeurs envoyées par la montre pour ce jour. Absente : pas de clé. */
