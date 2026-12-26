@@ -20,7 +20,7 @@ export function depuisBilans(evs, actions) {
 }
 /** Export JSON de l'app « Health Data Export » : valeurs par jour. null si ce n'en est pas un (envoi d'essai, autre fichier). */
 export function lireExport(d) {
-  if (!Array.isArray(d?.metrics) || !d.export_date) return null;
+  if (!Array.isArray(d?.metrics) || !d.export_date || d.test) return null;
   const jours = {}, met = (jour, cle, v) => { const [min, max] = BORNES[cle]; if (v >= min && v <= max) (jours[jour] ??= {})[cle] = Math.round(v * 100) / 100; };
   const points = nom => (d.metrics.find(m => m.id === 'HKQuantityTypeIdentifier' + nom)?.data_points ?? []).map(p => ({ t: new Date(p.start_date), v: +p.value, source: p.source?.name ?? '' }));
   // Une somme par source, puis la plus grande : la montre et l'iPhone ne s'additionnent jamais.
@@ -35,7 +35,7 @@ export function lireExport(d) {
     met(j, 'sommeil', h(s, 'total_sleep_seconds')); met(j, 'profond', h(s, 'deep_seconds')); met(j, 'paradoxal', h(s, 'rem_seconds'));
     const v = vfc.filter(p => p.t >= new Date(nuit.session_start) && p.t <= new Date(nuit.session_end)).map(p => p.v); if (v.length) met(j, 'vfc', Math.round(v.reduce((a, b) => a + b) / v.length)); // la nuit seulement, pour comparer un jour à l'autre
   }
-  return { date: d.export_date, jours, seances: d.workouts?.length ?? 0 };
+  return Object.keys(jours).length || d.workouts?.length ? { date: d.export_date, jours, seances: d.workouts?.length ?? 0 } : null; // un envoi vide n'efface rien
 }
 /** Jours terminés à écrire dans le journal. Le jour en cours change toute la journée : il reste hors du journal. */
 export const depuisExport = (x, actions, aujourdhui) => { const connu = {}; for (const a of actions) if (a.type === 'montre') connu[`${a.jour}|${a.cle}`] = a.valeur;

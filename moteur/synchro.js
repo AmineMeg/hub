@@ -60,7 +60,7 @@ async function montre({ api, telecharge, stock, actions, aujourdhui, maintenant,
     } finally { vus.quand = +maintenant; stock.note('montreVus', { ...vus }); }
   }
   const x = lus.sort((a, b) => b.date.localeCompare(a.date))[0], avant = stock.lit('montre', null);
-  if (x && !(avant?.date > x.date)) { for (const a of depuisExport(x, actions(), aujourdhui)) stock.ajouter(a); stock.note('montre', { date: x.date, jours: { [aujourdhui]: x.jours[aujourdhui] ?? {} }, seances: x.seances }); }
+  if (x && !(avant?.date > x.date && avant.jours[aujourdhui]?.pas)) { for (const a of depuisExport(x, actions(), aujourdhui)) stock.ajouter(a); stock.note('montre', { date: x.date, jours: { [aujourdhui]: x.jours[aujourdhui] ?? {} }, seances: x.seances }); }
   stock.note('montreVus', { ...vus });
 }
 export async function synchroniser(c) { await journaux(c); const r = await agendas(c); await lireBudget(c).catch(() => {}); await montre(c).catch(() => {}); // facultatif : une panne ici ne bloque pas le reste
