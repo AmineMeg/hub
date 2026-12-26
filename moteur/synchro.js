@@ -30,6 +30,8 @@ async function journaux({ api, telecharge, stock, aujourdhui }) {
   }
   if (change) stock.note('autres', apres);
 }
+/** Agenda du travail : nommé « Travail », ou abonné sans être renommé (il porte alors une adresse mail). */
+export const estTravail = nom => /travail|@/i.test(nom);
 async function agendas({ api, stock, actions, aujourdhui, maintenant, seances }) {
   const liste = await tout(api, '/me/calendars?$select=id,name&$top=100'); let hub = liste.find(c => c.id === stock.lit('agendaHub', null)) ?? liste.find(c => c.name === 'Hub');
   if (!hub) hub = await api('POST', '/me/calendars', { name: 'Hub' });
@@ -44,7 +46,7 @@ async function agendas({ api, stock, actions, aujourdhui, maintenant, seances })
   for (const a of r.actions) stock.ajouter({ ...a, auto: true });
   for (const { id, ref, sig } of r.signer) await api('PATCH', `${base}/${id}`, { singleValueExtendedProperties: [{ id: PROP, value: JSON.stringify({ ref, sig }) }] });
   const de = ajoute(lundi(aujourdhui), -7), a = ajoute(aujourdhui, 60), lus = [], montre = [];
-  for (const c of liste) if (c.id !== hub.id) for (const e of await tout(api, `/me/calendars/${c.id}/calendarView?startDateTime=${de}T00:00:00Z&endDateTime=${a}T00:00:00Z&$top=200&$select=id,subject,start,end,isAllDay,isCancelled`)) if (!e.isCancelled) { const x = depuisGraph(e); if (c.name === 'Santé') montre.push(x); else lus.push({ titre: x.titre, jour: x.jour, heure: x.heure }); }
+  for (const c of liste) if (c.id !== hub.id) for (const e of await tout(api, `/me/calendars/${c.id}/calendarView?startDateTime=${de}T00:00:00Z&endDateTime=${a}T00:00:00Z&$top=200&$select=id,subject,start,end,isAllDay,isCancelled`)) if (!e.isCancelled) { const x = depuisGraph(e); if (c.name === 'Santé') montre.push(x); else lus.push({ titre: x.titre, jour: x.jour, heure: x.heure, ...(estTravail(c.name) && { travail: true }) }); }
   for (const s of [...depuisSante(montre, actions(), aujourdhui), ...depuisBilans(montre, actions())]) stock.ajouter(s);
   if (JSON.stringify(lus) !== JSON.stringify(stock.lit('agendas', []))) stock.note('agendas', lus);
   return r;
