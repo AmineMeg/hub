@@ -1,11 +1,11 @@
-import { lundi } from './dates.js';
+import { lundi, jourLocal } from './dates.js';
 import { prevues } from './seances.js';
 /** Nombre qui suit un mot : « 7,5 », « 8 400 », « 7:30 » (heures et minutes). */
 function nombre(titre, mot) {
   const m = titre.match(new RegExp(`(?:^|[\\s,;])${mot}\\s*[:=]?\\s*(\\d{1,3}(?:[\\s\\u00a0\\u202f]\\d{3})+(?!\\d)|\\d+)(?:([.,])(\\d+)|:(\\d{2}))?`, 'i')); if (!m) return null;
   return +m[1].replace(/\D/g, '') + (m[3] ? +`0.${m[3]}` : 0) + (m[4] ? +m[4] / 60 : 0);
 }
-const BORNES = { sommeil: [1, 16], vfc: [5, 300], repos: [25, 150], pas: [1, 100000] };
+const BORNES = { sommeil: [1, 16], vfc: [5, 300], repos: [25, 150], pas: [1, 100000], profond: [0.05, 8], paradoxal: [0.05, 8] };
 /** « Bilan sommeil 7,5 vfc 52 repos 54 pas 8400 » : seules les valeurs présentes et plausibles comptent, un zéro vaut « pas de donnée ». */
 export function lireBilan({ titre }) {
   if (!/^\s*bilan\b/i.test(titre)) return null; const r = {};
@@ -18,6 +18,28 @@ export function depuisBilans(evs, actions) {
   for (const ev of [...evs].sort((a, b) => (a.jour + (a.heure ?? '')).localeCompare(b.jour + (b.heure ?? '')))) { const b = lireBilan(ev); if (b) Object.assign(jours[ev.jour] ??= {}, b); }
   return Object.entries(jours).flatMap(([jour, b]) => Object.entries(b).filter(([cle, v]) => connu[`${jour}|${cle}`] !== v).map(([cle, valeur]) => ({ id: `montre-${jour}-${cle}-${valeur}`, type: 'montre', jour, cle, valeur, auto: true })));
 }
+/** Export JSON de l'app « Health Data Export » : valeurs par jour. null si ce n'en est pas un (envoi d'essai, autre fichier). */
+export function lireExport(d) {
+  if (!Array.isArray(d?.metrics) || !d.export_date) return null;
+  const jours = {}, met = (jour, cle, v) => { const [min, max] = BORNES[cle]; if (v >= min && v <= max) (jours[jour] ??= {})[cle] = Math.round(v * 100) / 100; };
+  const points = nom => (d.metrics.find(m => m.id === 'HKQuantityTypeIdentifier' + nom)?.data_points ?? []).map(p => ({ t: new Date(p.start_date), v: +p.value, source: p.source?.name ?? '' }));
+  // Une somme par source, puis la plus grande : la montre et l'iPhone ne s'additionnent jamais.
+  const pas = {}; for (const p of points('StepCount')) { const s = pas[jourLocal(p.t)] ??= {}; s[p.source] = (s[p.source] ?? 0) + p.v; }
+  for (const [j, s] of Object.entries(pas)) met(j, 'pas', Math.round(Math.max(...Object.values(s))));
+  for (const p of points('RestingHeartRate').sort((a, b) => a.t - b.t)) met(jourLocal(p.t), 'repos', Math.round(p.v));
+  // Sommeil rattaché au jour du réveil, siestes comprises, une seule source par jour.
+  const nuits = {}; for (const s of d.sleep_summaries ?? []) { const l = (nuits[jourLocal(new Date(s.session_end))] ??= {}); (l[s.source?.name ?? ''] ??= []).push(s); }
+  const vfc = points('HeartRateVariabilitySDNN'), h = (l, k) => l.reduce((n, s) => n + (+s[k] || 0), 0) / 3600;
+  for (const [j, l] of Object.entries(nuits)) {
+    const s = Object.values(l).sort((a, b) => h(b, 'total_sleep_seconds') - h(a, 'total_sleep_seconds'))[0], nuit = [...s].sort((a, b) => b.total_sleep_seconds - a.total_sleep_seconds)[0];
+    met(j, 'sommeil', h(s, 'total_sleep_seconds')); met(j, 'profond', h(s, 'deep_seconds')); met(j, 'paradoxal', h(s, 'rem_seconds'));
+    const v = vfc.filter(p => p.t >= new Date(nuit.session_start) && p.t <= new Date(nuit.session_end)).map(p => p.v); if (v.length) met(j, 'vfc', Math.round(v.reduce((a, b) => a + b) / v.length)); // la nuit seulement, pour comparer un jour à l'autre
+  }
+  return { date: d.export_date, jours, seances: d.workouts?.length ?? 0 };
+}
+/** Jours terminés à écrire dans le journal. Le jour en cours change toute la journée : il reste hors du journal. */
+export const depuisExport = (x, actions, aujourdhui) => { const connu = {}; for (const a of actions) if (a.type === 'montre') connu[`${a.jour}|${a.cle}`] = a.valeur;
+  return Object.entries(x.jours).filter(([j]) => j < aujourdhui).flatMap(([jour, b]) => Object.entries(b).filter(([cle, v]) => connu[`${jour}|${cle}`] !== v).map(([cle, valeur]) => ({ id: `montre-${jour}-${cle}-${valeur}`, type: 'montre', jour, cle, valeur, auto: true }))); };
 /** « Natation en piscine 2 500 m », « Musculation traditionnelle »… : titre écrit par le raccourci de l'iPhone. */
 export function lireEntrainement({ titre, dureeMin }) {
   if (/^\s*bilan\b/i.test(titre)) return null; const f = nombre(titre, 'fc'), fc = f >= 40 && f <= 230 ? { fc: Math.round(f) } : {};

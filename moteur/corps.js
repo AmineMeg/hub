@@ -20,7 +20,7 @@ export function mesures(actions, jour) {
   return r;
 }
 /** Dernières valeurs envoyées par la montre pour ce jour. Absente : pas de clé. */
-export const montreDu = (actions, jour) => Object.fromEntries(actions.filter(a => a.type === 'montre' && a.jour === jour).map(a => [a.cle, a.valeur]));
+export const montreDu = (actions, jour, direct = null) => ({ ...Object.fromEntries(actions.filter(a => a.type === 'montre' && a.jour === jour).map(a => [a.cle, a.valeur])), ...(direct?.jours?.[jour] ?? {}) });
 /** Détail d'une séance faite : charges par exercice, ou distance, temps et allure. */
 export function detail(seance, actions) {
   const s = actions.filter(a => a.type === 'serie' && a.sess && a.sess === seance.sess), exos = PROGRAMME[seance.seance]?.exercices ?? [];

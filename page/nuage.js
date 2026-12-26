@@ -12,7 +12,7 @@ export async function connecter(silencieux = false) {
   const q = new URLSearchParams({ client_id: CLIENT, response_type: 'code', redirect_uri: RETOUR, response_mode: 'query', scope: PORTEE, state, code_challenge: defi, code_challenge_method: 'S256' }); if (silencieux) q.set('prompt', 'none');
   const u = `${BASE}/authorize?${q}`; pont ? pont.ouvrir(u) : location.assign(u);
 }
-export const deconnecter = () => { for (const k of ['jeton', 'agendas', 'agendaHub', 'derniere', 'budget']) S.note(k, null); };
+export const deconnecter = () => { for (const k of ['jeton', 'agendas', 'agendaHub', 'derniere', 'budget', 'montre', 'montreVus']) S.note(k, null); };
 const attentes = new Map(); window.hubJeton = (n, statut, texte) => { attentes.get(n)?.({ ok: statut === 200, texte }); attentes.delete(n); };
 async function demanderJeton(p) {
   const corps = new URLSearchParams({ client_id: CLIENT, scope: PORTEE, ...p }).toString();
@@ -38,11 +38,12 @@ async function api(methode, chemin, corps) {
   return r.status === 204 ? null : r.json();
 }
 const telecharge = async f => { const r = await fetch(f['@microsoft.graph.downloadUrl']); if (!r.ok) throw new Error('Téléchargement impossible.'); return r.text(); };
+const relais = async (r, chemin) => { if (!/^https:\/\/[a-z0-9.-]+\.workers\.dev\/$/.test(r.url)) throw new Error('Relais inattendu.'); const x = await fetch(r.url + chemin, { headers: { Authorization: `Bearer ${r.code}` } }); if (!x.ok) throw new Error('Relais injoignable.'); return x.json(); };
 /** Une seule synchro à la fois, même avec plusieurs onglets ouverts. */
 export async function synchro(contexte) {
   if (!relie() || etatNuage.enCours || !navigator.onLine) return; etatNuage.enCours = true;
   try {
-    const faire = async () => { const r = await synchroniser({ api, telecharge, stock: S.pourSynchro, ...contexte }); S.note('derniere', Date.now()); etatNuage.erreur = r.disparus ? `${r.disparus} rendez-vous ont disparu d’Outlook d’un coup. Je les garde dans le hub.` : null; };
+    const faire = async () => { const r = await synchroniser({ api, telecharge, relais, stock: S.pourSynchro, ...contexte }); S.note('derniere', Date.now()); etatNuage.erreur = r.disparus ? `${r.disparus} rendez-vous ont disparu d’Outlook d’un coup. Je les garde dans le hub.` : null; };
     await (navigator.locks ? navigator.locks.request('hub-synchro', { ifAvailable: true }, v => v && faire()) : faire());
   } catch (e) {
     etatNuage.erreur = e.expire ? 'Il faut te reconnecter.' : e.message;

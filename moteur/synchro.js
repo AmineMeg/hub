@@ -1,6 +1,6 @@
 import { ajoute, lundi, jourLocal, heureLocale } from './dates.js';
 import { lireBudget } from './budget.js';
-import { depuisSante, depuisBilans } from './sante.js';
+import { depuisSante, depuisBilans, lireExport, depuisExport } from './sante.js';
 import { PROGRAMME } from './seances.js'; import { evenements, signature, comparer } from './agenda.js';
 export const PROP = 'String {6b1f0c52-6d0e-4b7e-9a35-52f1c1d0a8e7} Name hub';
 const utc = d => ({ dateTime: d.toISOString().slice(0, 19), timeZone: 'UTC' }), lieu = d => new Date(d.dateTime.slice(0, 19) + 'Z');
@@ -49,5 +49,19 @@ async function agendas({ api, stock, actions, aujourdhui, maintenant, seances })
   if (JSON.stringify(lus) !== JSON.stringify(stock.lit('agendas', []))) stock.note('agendas', lus);
   return r;
 }
-export async function synchroniser(c) { await journaux(c); const r = await agendas(c); await lireBudget(c).catch(() => {}); // facultatif : une panne ici ne bloque pas le reste
+/** Export de la montre : le plus récent entre le relais (Hub/relais.json) et le dossier OneDrive Hub/sante. Lecture seule. */
+async function montre({ api, telecharge, stock, actions, aujourdhui, maintenant, relais }) {
+  const vus = stock.lit('montreVus', {}), lus = [], garde = x => { if (x) lus.push(x); };
+  const f = (await tout(api, '/me/drive/root:/Hub/sante:/children?$top=200').catch(() => [])).filter(x => /\.json$/i.test(x.name)).sort((a, b) => b.lastModifiedDateTime.localeCompare(a.lastModifiedDateTime))[0];
+  if (f && vus.fichier !== f.eTag) { garde(lireExport(JSON.parse(await telecharge(f)))); vus.fichier = f.eTag; }
+  if (relais && +maintenant - (vus.quand ?? 0) > 9e5) { // au plus tous les quarts d'heure
+    try { const r = JSON.parse(await telecharge(await api('GET', '/me/drive/root:/Hub/relais.json')));
+      if (r.url) { for (const cle of (await relais(r, '')).cles.sort().reverse().slice(0, 5)) { if (cle === vus.cle) break; const x = lireExport(await relais(r, '?cle=' + encodeURIComponent(cle))); if (x) { garde(x); vus.cle = cle; break; } } }
+    } finally { vus.quand = +maintenant; stock.note('montreVus', { ...vus }); }
+  }
+  const x = lus.sort((a, b) => b.date.localeCompare(a.date))[0], avant = stock.lit('montre', null);
+  if (x && !(avant?.date > x.date)) { for (const a of depuisExport(x, actions(), aujourdhui)) stock.ajouter(a); stock.note('montre', { date: x.date, jours: { [aujourdhui]: x.jours[aujourdhui] ?? {} }, seances: x.seances }); }
+  stock.note('montreVus', { ...vus });
+}
+export async function synchroniser(c) { await journaux(c); const r = await agendas(c); await lireBudget(c).catch(() => {}); await montre(c).catch(() => {}); // facultatif : une panne ici ne bloque pas le reste
   if (c.stock.texte().length !== c.stock.lit('envoye', 0)) await journaux(c); return r; }
