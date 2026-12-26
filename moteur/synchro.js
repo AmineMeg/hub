@@ -51,7 +51,8 @@ async function agendas({ api, stock, actions, aujourdhui, maintenant, seances })
 }
 /** Export de la montre : le plus récent entre le relais (Hub/relais.json) et le dossier OneDrive Hub/sante. Lecture seule. */
 async function montre({ api, telecharge, stock, actions, aujourdhui, maintenant, relais }) {
-  const vus = stock.lit('montreVus', {}), lus = [], garde = x => { if (x) lus.push(x); };
+  let vus = stock.lit('montreVus', {}); if (vus.v !== 2) vus = { v: 2 }; // relit tout quand le hub apprend de nouvelles mesures
+  const lus = [], garde = x => { if (x) lus.push(x); };
   const f = (await tout(api, '/me/drive/root:/Hub/sante:/children?$top=200').catch(() => [])).filter(x => /\.json$/i.test(x.name)).sort((a, b) => b.lastModifiedDateTime.localeCompare(a.lastModifiedDateTime))[0];
   if (f && vus.fichier !== f.eTag) { garde(lireExport(JSON.parse(await telecharge(f)))); vus.fichier = f.eTag; }
   if (relais && +maintenant - (vus.quand ?? 0) > 9e5) { // au plus tous les quarts d'heure
@@ -60,7 +61,7 @@ async function montre({ api, telecharge, stock, actions, aujourdhui, maintenant,
     } finally { vus.quand = +maintenant; stock.note('montreVus', { ...vus }); }
   }
   const x = lus.sort((a, b) => b.date.localeCompare(a.date))[0], avant = stock.lit('montre', null);
-  if (x && !(avant?.date > x.date && avant.jours[aujourdhui]?.pas)) { for (const a of depuisExport(x, actions(), aujourdhui)) stock.ajouter(a); stock.note('montre', { date: x.date, jours: { [aujourdhui]: x.jours[aujourdhui] ?? {} }, seances: x.seances }); }
+  if (x && !(avant?.date > x.date)) { for (const a of depuisExport(x, actions(), aujourdhui)) stock.ajouter(a); stock.note('montre', { date: x.date, jours: x.jours, seances: x.seances }); }
   stock.note('montreVus', { ...vus });
 }
 export async function synchroniser(c) { await journaux(c); const r = await agendas(c); await lireBudget(c).catch(() => {}); await montre(c).catch(() => {}); // facultatif : une panne ici ne bloque pas le reste

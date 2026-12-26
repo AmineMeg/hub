@@ -5,7 +5,8 @@ function nombre(titre, mot) {
   const m = titre.match(new RegExp(`(?:^|[\\s,;])${mot}\\s*[:=]?\\s*(\\d{1,3}(?:[\\s\\u00a0\\u202f]\\d{3})+(?!\\d)|\\d+)(?:([.,])(\\d+)|:(\\d{2}))?`, 'i')); if (!m) return null;
   return +m[1].replace(/\D/g, '') + (m[3] ? +`0.${m[3]}` : 0) + (m[4] ? +m[4] / 60 : 0);
 }
-const BORNES = { sommeil: [1, 16], vfc: [5, 300], repos: [25, 150], pas: [1, 100000], profond: [0.05, 8], paradoxal: [0.05, 8] };
+const BORNES = { sommeil: [1, 16], vfc: [5, 300], repos: [25, 150], pas: [1, 100000], profond: [0.05, 8], paradoxal: [0.05, 8], leger: [0.05, 14], km: [0.01, 200], exercice: [1, 1440], etages: [1, 1000], actif: [1, 10000], oxygene: [70, 100], souffle: [5, 50], vo2: [10, 90] };
+const JOURNAL = ['sommeil', 'vfc', 'repos', 'pas', 'profond', 'paradoxal']; // l'historique long ; le reste ne couvre que les 7 jours de l'export
 /** « Bilan sommeil 7,5 vfc 52 repos 54 pas 8400 » : seules les valeurs présentes et plausibles comptent, un zéro vaut « pas de donnée ». */
 export function lireBilan({ titre }) {
   if (!/^\s*bilan\b/i.test(titre)) return null; const r = {};
@@ -24,22 +25,26 @@ export function lireExport(d) {
   const jours = {}, met = (jour, cle, v) => { const [min, max] = BORNES[cle]; if (v >= min && v <= max) (jours[jour] ??= {})[cle] = Math.round(v * 100) / 100; };
   const points = nom => (d.metrics.find(m => m.id === 'HKQuantityTypeIdentifier' + nom)?.data_points ?? []).map(p => ({ t: new Date(p.start_date), v: +p.value, source: p.source?.name ?? '' }));
   // Une somme par source, puis la plus grande : la montre et l'iPhone ne s'additionnent jamais.
-  const pas = {}; for (const p of points('StepCount')) { const s = pas[jourLocal(p.t)] ??= {}; s[p.source] = (s[p.source] ?? 0) + p.v; }
-  for (const [j, s] of Object.entries(pas)) met(j, 'pas', Math.round(Math.max(...Object.values(s))));
+  const total = (nom, cle, f = 1) => { const t = {}; for (const p of points(nom)) { const s = t[jourLocal(p.t)] ??= {}; s[p.source] = (s[p.source] ?? 0) + p.v; } for (const [j, s] of Object.entries(t)) { const v = Math.max(...Object.values(s)) * f; met(j, cle, cle === 'km' ? v : Math.round(v)); } };
+  total('StepCount', 'pas'); total('DistanceWalkingRunning', 'km', 1e-3); total('AppleExerciseTime', 'exercice'); total('FlightsClimbed', 'etages'); total('ActiveEnergyBurned', 'actif');
+  const moyenne = l => l.reduce((a, b) => a + b.v, 0) / l.length, ox = {}; for (const p of points('OxygenSaturation')) (ox[jourLocal(p.t)] ??= []).push(p);
+  for (const [j, l] of Object.entries(ox)) { const v = moyenne(l); met(j, 'oxygene', Math.round(v <= 1 ? v * 100 : v)); }
+  for (const p of points('VO2Max').sort((a, b) => a.t - b.t)) met(jourLocal(p.t), 'vo2', Math.round(p.v * 10) / 10);
   for (const p of points('RestingHeartRate').sort((a, b) => a.t - b.t)) met(jourLocal(p.t), 'repos', Math.round(p.v));
   // Sommeil rattaché au jour du réveil, siestes comprises, une seule source par jour.
   const nuits = {}; for (const s of d.sleep_summaries ?? []) { const l = (nuits[jourLocal(new Date(s.session_end))] ??= {}); (l[s.source?.name ?? ''] ??= []).push(s); }
-  const vfc = points('HeartRateVariabilitySDNN'), h = (l, k) => l.reduce((n, s) => n + (+s[k] || 0), 0) / 3600;
+  const h = (l, k) => l.reduce((n, s) => n + (+s[k] || 0), 0) / 3600;
   for (const [j, l] of Object.entries(nuits)) {
     const s = Object.values(l).sort((a, b) => h(b, 'total_sleep_seconds') - h(a, 'total_sleep_seconds'))[0], nuit = [...s].sort((a, b) => b.total_sleep_seconds - a.total_sleep_seconds)[0];
-    met(j, 'sommeil', h(s, 'total_sleep_seconds')); met(j, 'profond', h(s, 'deep_seconds')); met(j, 'paradoxal', h(s, 'rem_seconds'));
-    const v = vfc.filter(p => p.t >= new Date(nuit.session_start) && p.t <= new Date(nuit.session_end)).map(p => p.v); if (v.length) met(j, 'vfc', Math.round(v.reduce((a, b) => a + b) / v.length)); // la nuit seulement, pour comparer un jour à l'autre
+    met(j, 'sommeil', h(s, 'total_sleep_seconds')); met(j, 'profond', h(s, 'deep_seconds')); met(j, 'paradoxal', h(s, 'rem_seconds')); met(j, 'leger', h(s, 'core_seconds'));
+    for (const [nom, cle, f] of [['HeartRateVariabilitySDNN', 'vfc', 1], ['RespiratoryRate', 'souffle', 10]]) { // la nuit seulement, pour comparer un jour à l'autre
+      const l = points(nom).filter(p => p.t >= new Date(nuit.session_start) && p.t <= new Date(nuit.session_end)); if (l.length) met(j, cle, Math.round(moyenne(l) * f) / f); }
   }
   return Object.keys(jours).length || d.workouts?.length ? { date: d.export_date, jours, seances: d.workouts?.length ?? 0 } : null; // un envoi vide n'efface rien
 }
 /** Jours terminés à écrire dans le journal. Le jour en cours change toute la journée : il reste hors du journal. */
 export const depuisExport = (x, actions, aujourdhui) => { const connu = {}; for (const a of actions) if (a.type === 'montre') connu[`${a.jour}|${a.cle}`] = a.valeur;
-  return Object.entries(x.jours).filter(([j]) => j < aujourdhui).flatMap(([jour, b]) => Object.entries(b).filter(([cle, v]) => connu[`${jour}|${cle}`] !== v).map(([cle, valeur]) => ({ id: `montre-${jour}-${cle}-${valeur}`, type: 'montre', jour, cle, valeur, auto: true }))); };
+  return Object.entries(x.jours).filter(([j]) => j < aujourdhui).flatMap(([jour, b]) => Object.entries(b).filter(([cle, v]) => JOURNAL.includes(cle) && connu[`${jour}|${cle}`] !== v).map(([cle, valeur]) => ({ id: `montre-${jour}-${cle}-${valeur}`, type: 'montre', jour, cle, valeur, auto: true }))); };
 /** « Natation en piscine 2 500 m », « Musculation traditionnelle »… : titre écrit par le raccourci de l'iPhone. */
 export function lireEntrainement({ titre, dureeMin }) {
   if (/^\s*bilan\b/i.test(titre)) return null; const f = nombre(titre, 'fc'), fc = f >= 40 && f <= 230 ? { fc: Math.round(f) } : {};

@@ -56,8 +56,8 @@ function vueJour() {
   ${qs.map(q => ligne(q.fait, 'quete', q.titre, q.report ? 'Hier' : q.heure ?? (q.principale ? 'Principale' : ''), q.ref)).join('')}
   ${carteBrief(true)}${ligne(!!jr?.repas, 'repas', 'Repas notés', 'Facultatif')}
   ${evLe(J).map(e => `<div class="carte rang"><span class="pousse">${h(e.titre)}</span><span class="gris">${h(e.heure ?? 'Aujourd’hui')}</span></div>`).join('')}${autres(J).map(e => `<div class="carte rang"><span class="pousse">${h(e.titre)}</span><span class="gris">${h(e.heure ?? 'Journée')}, Outlook</span></div>`).join('')}
-  <form data-f="quete" class="rang"><input name="t" maxlength="80" placeholder="Nouvelle quête" aria-label="Nouvelle quête" required><button class="p">Ajouter</button></form>${mode() === 'duo' ? '' : carteSuivi()}</div>
-  ${mode() === 'duo' ? '' : `<div class="suivi">${carteSemaine()}${carteCorps()}${pied()}</div>`}`;
+  <form data-f="quete" class="rang"><input name="t" maxlength="80" placeholder="Nouvelle quête" aria-label="Nouvelle quête" required><button class="p">Ajouter</button></form>${mode() === 'duo' ? '' : carteSuivi()}${mode() === 'pc' ? carteSemaine() + carteCorps() : ''}</div>
+  ${mode() === 'duo' ? '' : `<div class="suivi">${carteSante()}${mode() === 'pc' ? '' : carteSemaine() + carteCorps()}${pied()}</div>`}`;
 }
 /** Dernière synchro, sur chaque page. Au-delà de 36 h, c'est écrit en clair. */
 function pied() { if (S.estDemo) return '<p class="maj">Données d’exemple</p>'; const d = S.relit('derniere', null); if (!d) return '<p class="maj">Pas encore synchronisé</p>'; const vieux = Date.now() - d > 1296e5;
@@ -67,12 +67,24 @@ const enH = x => `${Math.floor(Math.round(x * 60) / 60)} h ${String(Math.round(x
 const duJour = j => montreDu(A, j, S.relit('montre', null));
 const lignesMontre = w => [w.sommeil && `${enH(w.sommeil)} de sommeil${w.profond ? `, dont ${enH(w.profond)} profond` : ''}`, w.pas && `${w.pas.toLocaleString('fr-FR')} pas`, w.repos && `pouls au repos ${nb(w.repos)}`, w.vfc && `VFC ${nb(w.vfc)} ms`].filter(Boolean);
 function carteSuivi() {
-  const w = duJour(J), m = mesures(A, J); m.sommeil ??= w.sommeil ?? null; const montre = lignesMontre(w), v = m.eau ?? 0, n = x => nb(Math.round(x * 100) / 100), y = 62 - 52 * Math.min(1, v / VERRES);
+  const w = duJour(J), m = mesures(A, J); m.sommeil ??= w.sommeil ?? null; const v = m.eau ?? 0, n = x => nb(Math.round(x * 100) / 100), y = 62 - 52 * Math.min(1, v / VERRES);
   return `<div class="carte suivre"><h2>Mon suivi</h2><div class="cases">
   <div class="case"><button class="verre" data-a="eau" data-id="1" aria-label="Ajouter un verre d’eau"><svg viewBox="0 0 56 70"><clipPath id="vr"><path d="M7 6h42l-5 58H12z"/></clipPath><path d="M7 6h42l-5 58H12z" fill="#fff"/><g clip-path="url(#vr)"><rect x="0" y="${y}" width="56" height="70" fill="#2097cf"/><path d="M0 ${y}q14-6 28 0t28 0v5H0z" fill="#8fd3f2"/></g><path d="M7 6h42l-5 58H12z" fill="none" stroke="#000" stroke-width="4" stroke-linejoin="round"/><path d="M15 14l3 34" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".8"/></svg></button><div><b>Eau</b><p>${m.eau === null ? 'Pas noté' : `${v} / ${VERRES} verres`}</p>${v ? '<button class="petit" data-a="eau" data-id="-1" aria-label="Retirer un verre">−</button>' : ''}</div></div>
   <form class="case col" data-f="mesure" data-cle="proteines"><b>Protéines${m.proteines === null ? '' : ` : ${n(m.proteines)} g`}</b><div class="rang"><input name="v" type="number" inputmode="numeric" min="1" max="300" placeholder="g" aria-label="Protéines en grammes" required><button class="petit v">+</button></div></form>
-  <form class="case col" data-f="mesure" data-cle="sommeil"><b>Sommeil${m.sommeil === null ? '' : ` : ${enH(m.sommeil)}`}</b><div class="rang"><input name="v" type="number" inputmode="decimal" min="0" max="16" step="0.25" placeholder="heures" aria-label="Heures dormies" required><button class="petit v">OK</button></div></form>
-  <div class="case col"><b>Énergie</b><div class="energie">${[1, 2, 3, 4, 5].map(i => `<button class="${m.energie >= i ? 'on' : ''}" data-a="energie" data-id="${i}" aria-label="Énergie ${i} sur 5" aria-pressed="${m.energie === i}">${i}</button>`).join('')}</div></div></div>${montre.length ? `<p style="margin-top:8px"><b>Ta montre</b> ${montre.join(', ')}</p>` : ''}</div>`;
+  ${w.sommeil ? '' : `<form class="case col" data-f="mesure" data-cle="sommeil"><b>Sommeil${m.sommeil === null ? '' : ` : ${enH(m.sommeil)}`}</b><div class="rang"><input name="v" type="number" inputmode="decimal" min="0" max="16" step="0.25" placeholder="heures" aria-label="Heures dormies" required><button class="petit v">OK</button></div></form>`}
+  <div class="case col${w.sommeil ? ' large' : ''}"><b>Énergie</b><div class="energie">${[1, 2, 3, 4, 5].map(i => `<button class="${m.energie >= i ? 'on' : ''}" data-a="energie" data-id="${i}" aria-label="Énergie ${i} sur 5" aria-pressed="${m.energie === i}">${i}</button>`).join('')}</div></div></div></div>`;
+}
+/** Ce que dit la montre : la valeur du jour et les 7 derniers jours. Un jour sans donnée reste vide, jamais à zéro. */
+function carteSante() {
+  const js = Array.from({ length: 7 }, (_, i) => ajoute(J, i - 6)), d = js.map(duJour), w = d[6], ent = x => Math.round(x).toLocaleString('fr-FR'); if (!d.some(x => Object.keys(x).length)) return '';
+  const barres = (cle, bas) => { const v = d.map(x => x[cle] ?? null), l = v.filter(x => x !== null), max = Math.max(...l), min = bas ? Math.min(...l) * .85 : 0;
+    return `<svg class="mini" viewBox="0 0 76 26" preserveAspectRatio="xMinYMax meet" aria-hidden="true">${v.map((x, i) => x === null ? `<circle cx="${i * 11 + 5}" cy="24" r="1.2"/>` : `<rect x="${i * 11 + 1}" y="${25 - Math.max(3, 24 * (x - min) / (max - min || 1))}" width="8" height="${Math.max(3, 24 * (x - min) / (max - min || 1))}" rx="1.5" fill="${i === 6 ? '#7434d8' : '#ffc737'}" stroke="#000" stroke-width="1.2"/>`).join('')}</svg>`; };
+  const moy = (cle, f) => { const l = d.slice(0, 6).map(x => x[cle]).filter(x => x !== undefined); return l.length > 2 ? `Moyenne ${f(l.reduce((a, b) => a + b) / l.length)}` : ''; };
+  const case_ = (nom, cle, f, unite, bas, plus) => d.some(x => x[cle] !== undefined) ? `<div class="case col mesure"><span>${nom}</span><b>${w[cle] === undefined ? 'Pas encore' : `${f(w[cle])}<small> ${unite}</small>`}</b>${barres(cle, bas)}<small>${plus || moy(cle, f)}</small></div>` : '';
+  const ph = [['profond', 'Profond', '#3d2a8c'], ['paradoxal', 'Paradoxal', '#2097cf'], ['leger', 'Léger', '#8fd3f2']].filter(([k]) => w[k]), vo = [...js].reverse().find(j => duJour(j).vo2);
+  return `<div class="carte sante"><h2>Ma santé</h2><div class="cases">
+  <div class="case col mesure large"><div class="rang"><span class="pousse">Sommeil</span><small>${moy('sommeil', enH)}</small></div><div class="rang"><b class="pousse">${w.sommeil ? enH(w.sommeil) : 'Pas encore'}</b>${barres('sommeil')}</div>${ph.length ? `<div class="phases">${ph.map(([k, , c]) => `<i style="flex:${w[k]};background:${c}"></i>`).join('')}</div><small>${ph.map(([k, n, c]) => `<i class="pt" style="background:${c}"></i>${n} ${enH(w[k])}`).join(' ')}</small>` : ''}</div>
+  ${case_('Pas', 'pas', ent, '', false, w.km ? `${nb(Math.round(w.km * 10) / 10)} km` : '')}${case_('Exercice', 'exercice', ent, 'min', false, w.etages ? `${w.etages} étage${w.etages > 1 ? 's' : ''}` : '')}${case_('Pouls au repos', 'repos', ent, 'bpm', true)}${case_('VFC la nuit', 'vfc', ent, 'ms', true)}${case_('Énergie active', 'actif', ent, 'kcal')}${case_('Respiration', 'souffle', x => nb(Math.round(x * 10) / 10), '/min', true)}${case_('Oxygène', 'oxygene', ent, '%', true)}${vo ? `<div class="case col mesure"><span>VO₂ max</span><b>${nb(duJour(vo).vo2)}</b><small>Mesuré le ${+vo.slice(8)}/${vo.slice(5, 7)}</small></div>` : ''}</div></div>`;
 }
 function carteSemaine() { const l = lundi(J), ss = seances(l), n = E.semaines[l] ?? 0;
   return `<div class="carte"><div class="rang"><h2 class="pousse">Ma semaine</h2><b>${n} / 5</b></div><div class="bande">${JRS.map((x, i) => { const j = ajoute(l, i), s = ss.find(z => z.jour === j); return `<div class="${j === J ? 'auj' : ''}"><i class="${s?.etat ?? 'repos'}">${s?.etat === 'faite' ? '✓' : ''}</i><span>${x}</span></div>`; }).join('')}</div></div>`; }
@@ -85,7 +97,7 @@ function carteCorps() {
   const l = Object.entries(MUSCLES).filter(([m]) => R[m] !== null && R[m] < 1).sort((a, b) => R[a[0]] - R[b[0]]);
   return `<div class="carte"><h2>Mes muscles</h2><div class="corps"><svg viewBox="0 0 120 234" role="img" aria-label="Corps de face">${face}</svg><svg viewBox="0 0 120 234" role="img" aria-label="Corps de dos">${dos}</svg><div>${l.length ? l.map(([m, n]) => `<p><b>${n}</b> ${Math.round(R[m] * 100)} %</p>`).join('') : Object.values(R).some(x => x !== null) ? '<p>Tout est récupéré.</p>' : '<p>Se colore après ta première séance.</p>'}<p class="gris">Estimation d’après tes séances.</p></div></div></div>`;
 }
-const vueSuivi = () => `${carteSuivi()}${carteCorps()}${carteSemaine()}${pied()}`;
+const vueSuivi = () => `${carteSante()}${carteSuivi()}${carteCorps()}${carteSemaine()}${pied()}`;
 const series = exo => A.filter(a => a.type === 'serie' && a.exo === exo);
 function dernieres(exo, sauf) { const l = series(exo).filter(a => a.sess !== sauf), d = l.at(-1)?.sess; return l.filter(a => a.sess === d); }
 function vueSeance() {
