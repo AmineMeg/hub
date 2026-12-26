@@ -65,13 +65,14 @@ const litres = cl => cl < 100 ? `${Math.round(cl)} cl` : `${nb(Math.round(cl) / 
 /** Bouteille de 1,5 l : le niveau se glisse au doigt. Le fond est à y = 192, le plein à y = 42. */
 const yEau = cl => 192 - cl, reste = cl => cl ? `Reste ${litres(cl)}` : 'Vide';
 const FORME = 'M27 14h16v12q0 6 9 13 8 6 8 16v128q0 11-11 11H21q-11 0-11-11V55q0-10 8-16 9-7 9-13z';
+let essai = null; // niveau glissé, pas encore validé
 function carteEau(cl) {
-  const b = bouteille(A), f = b.finies[J] ?? 0, d = b.dernier?.jour === J ? b.dernier : null, y = yEau(b.reste);
-  return `<div class="case large eau"><svg id="bout" viewBox="0 0 92 200" tabindex="0" role="slider" aria-label="Eau restante dans la bouteille" aria-valuemin="0" aria-valuemax="150" aria-valuenow="${b.reste}" aria-valuetext="${reste(b.reste)}"><clipPath id="vr"><path d="${FORME}"/></clipPath><path d="${FORME}" fill="#fff"/><g clip-path="url(#vr)"><g id="niv" transform="translate(0 ${y})"><rect width="70" height="200" fill="#2097cf"/><rect width="70" height="6" fill="#8fd3f2"/></g></g><path d="${FORME}" fill="none" stroke="#000" stroke-width="4" stroke-linejoin="round"/><rect x="25" y="3" width="20" height="12" rx="3" fill="#7434d8" stroke="#000" stroke-width="3"/>${[100, 50].map(c => `<path d="M46 ${yEau(c)}h12" stroke="#000" stroke-width="2.5"/><text x="66" y="${yEau(c) + 4}">${c === 100 ? '1 l' : '50'}</text>`).join('')}<g id="poi" transform="translate(0 ${y})"><path d="M4 0h62" stroke="#000" stroke-width="3"/><circle cx="35" r="9" fill="#ffc737" stroke="#000" stroke-width="3"/><path d="M32-2l3-3 3 3M32 2l3 3 3-3" fill="none" stroke="#000" stroke-width="1.8"/></g></svg>
-  <div class="pousse"><b>Eau</b><p class="grand">${cl === null ? 'Pas noté' : `${litres(cl)}`}</p><small>${f ? `${f} bouteille${f > 1 ? 's' : ''} finie${f > 1 ? 's' : ''} aujourd’hui` : cl === null ? 'Glisse le niveau de ta bouteille' : 'bus aujourd’hui'}</small><p id="reste">${reste(b.reste)}</p>
-  <div class="boutons"><button class="petit v" data-a="bouteille" data-id="finie">Bouteille finie</button>${b.reste < BOUTEILLE && b.dernier.jour !== J ? '<button class="petit" data-a="bouteille" data-id="neuve">Nouvelle bouteille</button>' : ''}${d ? `<button class="petit" data-a="annuler" data-id="${h(d.id)}">Annuler</button>` : ''}</div></div></div>`;
+  const b = bouteille(A), f = b.finies[J] ?? 0; if (essai >= b.reste) essai = null; const niv = essai ?? b.reste, y = yEau(niv);
+  return `<div class="case large eau"><svg id="bout" viewBox="0 0 92 200" tabindex="0" role="slider" aria-label="Eau restante dans la bouteille" aria-valuemin="0" aria-valuemax="${b.reste}" aria-valuenow="${niv}" aria-valuetext="${reste(niv)}"><clipPath id="vr"><path d="${FORME}"/></clipPath><path d="${FORME}" fill="#fff"/><g clip-path="url(#vr)">${essai === null ? '' : `<rect y="${yEau(b.reste)}" width="70" height="${b.reste - niv}" fill="#d9eefa"/>`}<g id="niv" transform="translate(0 ${y})"><rect width="70" height="200" fill="#2097cf"/><rect width="70" height="6" fill="#8fd3f2"/></g></g><path d="${FORME}" fill="none" stroke="#000" stroke-width="4" stroke-linejoin="round"/><rect x="25" y="3" width="20" height="12" rx="3" fill="#7434d8" stroke="#000" stroke-width="3"/>${[100, 50].map(c => `<path d="M46 ${yEau(c)}h12" stroke="#000" stroke-width="2.5"/><text x="66" y="${yEau(c) + 4}">${c === 100 ? '1 l' : '50'}</text>`).join('')}<g id="poi" transform="translate(0 ${y})"><path d="M4 0h62" stroke="#000" stroke-width="3"/><circle cx="35" r="9" fill="#ffc737" stroke="#000" stroke-width="3"/><path d="M32-2l3-3 3 3M32 2l3 3 3-3" fill="none" stroke="#000" stroke-width="1.8"/></g></svg>
+  <div class="pousse"><b>Eau</b><p class="grand">${cl === null ? 'Pas noté' : `${litres(cl)}`}</p><small>${f ? `${f} bouteille${f > 1 ? 's' : ''} finie${f > 1 ? 's' : ''} aujourd’hui` : cl === null ? 'Glisse le niveau de ta bouteille' : 'bus aujourd’hui'}</small><p id="reste">${reste(niv)}</p>
+  <div class="boutons">${essai === null ? `<button class="petit v" data-a="bouteille" data-id="finie">Bouteille finie</button>${b.reste < BOUTEILLE && b.dernier.jour !== J ? '<button class="petit" data-a="bouteille" data-id="neuve">Nouvelle bouteille</button>' : ''}` : `<button class="petit v" data-a="bouteille" data-id="valide">Valider ${litres(b.reste - niv)}</button><button class="petit" data-a="bouteille" data-id="efface">Effacer</button>`}</div></div></div>`;
 }
-const boire = x => { S.ajouter({ type: 'bouteille', jour: J, ...x }, mtn()); lireTout(); rendre(true); };
+const boire = x => { essai = null; const a = S.ajouter({ type: 'bouteille', jour: J, ...x }, mtn()); lireTout(); rendre(true); toast(x.neuve ? 'Nouvelle bouteille.' : 'Eau validée.', a.id); };
 const enH = x => `${Math.floor(Math.round(x * 60) / 60)} h ${String(Math.round(x * 60) % 60).padStart(2, '0')}`;
 const duJour = j => montreDu(A, j, S.relit('montre', null));
 const lignesMontre = w => [w.sommeil && `${enH(w.sommeil)} de sommeil${w.profond ? `, dont ${enH(w.profond)} profond` : ''}`, w.pas && `${w.pas.toLocaleString('fr-FR')} pas`, w.repos && `pouls au repos ${nb(w.repos)}`, w.vfc && `VFC ${nb(w.vfc)} ms`].filter(Boolean);
@@ -249,7 +250,7 @@ function finSeance(c, extra) {
 }
 const ACTES = {
   connecter: () => N.connecter(), synchro: () => synchro(), deconnecter: () => { if (confirm('Déconnecter cet appareil ? Tes données restent ici et dans OneDrive.')) { N.deconnecter(); rendre(true); } },
-  bouteille: d => boire(d.id === 'finie' ? { reste: 0 } : { neuve: true }), energie: d => { S.ajouter({ type: 'mesure', cle: 'energie', valeur: +d.id, jour: J }, mtn()); lireTout(); rendre(true); },
+  bouteille: d => { if (d.id === 'efface') { essai = null; rendre(true); } else if (d.id !== 'valide') boire(d.id === 'finie' ? { reste: 0 } : { neuve: true }); else if (essai !== null) boire({ reste: essai }); }, energie: d => { S.ajouter({ type: 'mesure', cle: 'energie', valeur: +d.id, jour: J }, mtn()); lireTout(); rendre(true); },
   info: d => { infoVue = infoVue === d.id ? null : d.id; rendre(true); }, courbe: d => { courbe = d.id; rendre(true); }, cal: d => { moisVu = d.id === 'mois' ? 0 : null; jourVu = J; choisi = null; rendre(true); }, mois: d => { moisVu = d.id === '0' ? 0 : moisVu + +d.id; rendre(true); }, 'voir-jour': d => { jourVu = d.id; rendre(true); },
   charges: d => { S.note('encours', { seance: d.id, jour: d.jour, sess: `${d.jour}-${d.id}-${Date.now().toString(36)}`, courte: false, passes: [] }); va('seance'); },
   montre: () => { visible = cache() ? Date.now() + 15000 : 0; rendre(true); setTimeout(rendre, 15100); }, 'ouvrir-budget': () => { const u = 'https://aminemeg.github.io/mon-budget/'; window.Pont ? Pont.ouvrir(u) : window.open(u, '_blank', 'noopener'); },
@@ -283,15 +284,15 @@ const FORMES = {
 
 const repos = () => S.note('repos', Date.now() + 90000);
 setInterval(() => { const e = $('#repos'); if (!e) return; const s = Math.ceil((S.relit('repos', 0) - Date.now()) / 1000); e.hidden = s < -20; e.textContent = s > 0 ? `Repos ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'C’est reparti'; }, 250);
-/** Niveau de la bouteille : suit le doigt, s'enregistre au relâchement, arrondi à 5 cl. */
+/** Niveau de la bouteille : suit le doigt sans dépasser le niveau validé, arrondi à 5 cl. Rien n'est compté avant « Valider ». */
 let verse = null;
-const versNiveau = (e, z) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(z.getScreenCTM().inverse()); return Math.max(0, Math.min(BOUTEILLE, Math.round((192 - p.y) / 5) * 5)); };
+const versNiveau = (e, z) => { const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(z.getScreenCTM().inverse()); return Math.max(0, Math.min(bouteille(A).reste, Math.round((192 - p.y) / 5) * 5)); };
 const montreNiveau = cl => { for (const id of ['niv', 'poi']) document.getElementById(id)?.setAttribute('transform', `translate(0 ${yEau(cl)})`); $('#reste').textContent = reste(cl); };
 document.addEventListener('pointerdown', e => { const z = e.target.closest?.('#bout'); if (!z || e.button) return; z.setPointerCapture(e.pointerId); verse = { z, cl: versNiveau(e, z) }; montreNiveau(verse.cl); });
 document.addEventListener('pointermove', e => { if (verse) { verse.cl = versNiveau(e, verse.z); montreNiveau(verse.cl); } });
-document.addEventListener('pointerup', () => { if (!verse) return; const { cl } = verse; verse = null; if (cl !== bouteille(A).reste) boire({ reste: cl }); });
-document.addEventListener('pointercancel', () => { if (verse) { verse = null; montreNiveau(bouteille(A).reste); } });
-document.addEventListener('keydown', e => { if (e.target.id !== 'bout') return; const p = { ArrowDown: -10, ArrowLeft: -10, ArrowUp: 10, ArrowRight: 10 }[e.key]; if (!p) return; e.preventDefault(); const a = bouteille(A).reste, cl = Math.max(0, Math.min(BOUTEILLE, a + p)); if (cl !== a) { boire({ reste: cl }); $('#bout')?.focus(); } });
+document.addEventListener('pointerup', () => { if (!verse) return; const { cl } = verse; verse = null; essai = cl; rendre(true); });
+document.addEventListener('pointercancel', () => { if (verse) { verse = null; montreNiveau(essai ?? bouteille(A).reste); } });
+document.addEventListener('keydown', e => { if (e.target.id !== 'bout') return; const p = { ArrowDown: -10, ArrowLeft: -10, ArrowUp: 10, ArrowRight: 10 }[e.key]; if (!p) return; e.preventDefault(); const a = bouteille(A).reste; essai = Math.max(0, Math.min(a, (essai ?? a) + p)); rendre(true); $('#bout')?.focus(); });
 document.addEventListener('click', e => { touche = Date.now(); const b = e.target.closest('[data-a]'); if (b && b.tagName !== 'FORM') ACTES[b.dataset.a]?.(b.dataset); });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target; if (FORMES[f.dataset.f]?.(f.elements, f.dataset) !== false) { document.activeElement?.blur(); rendre(true); } });
 document.addEventListener('change', e => { if (e.target.dataset.c === 'seance') { choisi = e.target.value; rendre(true); } });
