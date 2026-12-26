@@ -19,6 +19,8 @@ export function mesures(actions, jour) {
   for (const a of actions) if (a.type === 'mesure' && a.jour === jour && a.cle in r) r[a.cle] = ['eau', 'proteines'].includes(a.cle) ? Math.max(0, (r[a.cle] ?? 0) + a.valeur) : a.valeur;
   return r;
 }
+/** Dernières valeurs envoyées par la montre pour ce jour. Absente : pas de clé. */
+export const montreDu = (actions, jour) => Object.fromEntries(actions.filter(a => a.type === 'montre' && a.jour === jour).map(a => [a.cle, a.valeur]));
 /** Détail d'une séance faite : charges par exercice, ou distance, temps et allure. */
 export function detail(seance, actions) {
   const s = actions.filter(a => a.type === 'serie' && a.sess && a.sess === seance.sess), exos = PROGRAMME[seance.seance]?.exercices ?? [];

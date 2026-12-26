@@ -1,6 +1,6 @@
 import { ajoute, lundi, jourLocal, heureLocale } from './dates.js';
 import { lireBudget } from './budget.js';
-import { depuisSante } from './sante.js';
+import { depuisSante, depuisBilans } from './sante.js';
 import { PROGRAMME } from './seances.js'; import { evenements, signature, comparer } from './agenda.js';
 export const PROP = 'String {6b1f0c52-6d0e-4b7e-9a35-52f1c1d0a8e7} Name hub';
 const utc = d => ({ dateTime: d.toISOString().slice(0, 19), timeZone: 'UTC' }), lieu = d => new Date(d.dateTime.slice(0, 19) + 'Z');
@@ -45,7 +45,7 @@ async function agendas({ api, stock, actions, aujourdhui, maintenant, seances })
   for (const { id, ref, sig } of r.signer) await api('PATCH', `${base}/${id}`, { singleValueExtendedProperties: [{ id: PROP, value: JSON.stringify({ ref, sig }) }] });
   const de = ajoute(lundi(aujourdhui), -7), a = ajoute(aujourdhui, 60), lus = [], montre = [];
   for (const c of liste) if (c.id !== hub.id) for (const e of await tout(api, `/me/calendars/${c.id}/calendarView?startDateTime=${de}T00:00:00Z&endDateTime=${a}T00:00:00Z&$top=200&$select=id,subject,start,end,isAllDay,isCancelled`)) if (!e.isCancelled) { const x = depuisGraph(e); if (c.name === 'Santé') montre.push(x); else lus.push({ titre: x.titre, jour: x.jour, heure: x.heure }); }
-  for (const s of depuisSante(montre, actions(), aujourdhui)) stock.ajouter(s);
+  for (const s of [...depuisSante(montre, actions(), aujourdhui), ...depuisBilans(montre, actions())]) stock.ajouter(s);
   if (JSON.stringify(lus) !== JSON.stringify(stock.lit('agendas', []))) stock.note('agendas', lus);
   return r;
 }
