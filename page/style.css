@@ -109,3 +109,4 @@ body:not(.nuit) .nuits{background:#e4d2ff}body:not(.nuit) .activite{background:#
 .pc .g-seance .corps{flex:1;align-items:center;min-height:0}.pc .sil{flex-basis:210px;max-height:56vh}
 #burger{transition:transform .3s,opacity .2s}.cache #burger{transform:translateY(-90px);opacity:0}
 .nuit #feuille .segments button{background:none}.nuit #feuille .segments [aria-pressed=true]{background:#e8dfca;color:#000}.nuit #feuille .puces [aria-pressed=true]{background:#2f5a1a;color:#fff}.nuit #feuille,.nuit #nav{color-scheme:dark}#feuille,#nav{scrollbar-width:none}
+.axe s.haut,.axe s.bas{margin-top:0;padding:0}.duo .outils{flex-wrap:nowrap;max-width:none;gap:6px}.duo .outils button{padding:8px 11px}
