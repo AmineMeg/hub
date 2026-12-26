@@ -16,23 +16,15 @@ export function pointBudget(b, aujourdhui) {
   const [a, m] = mois.split('-').map(Number), jours = new Date(a, m, 0).getDate() - +aujourdhui.slice(8) + 1, depense = somme(du), reste = plan ? arrondi(plan.total - depense) : null;
   return { hier: b.ops.filter(o => o.jour === hier), totalHier: somme(b.ops.filter(o => o.jour === hier)), depense, cats, plan, reste, parJour: plan ? Math.max(0, Math.floor(reste / jours)) : null, jours };
 }
-export async function lireBudget({ api, telecharge, stock, aujourdhui, actions }) {
+export async function lireBudget({ api, telecharge, stock, aujourdhui }) {
   const f = await api('GET', '/me/drive/root:/Budget/budget-donnees.json'), cle = `${f.eTag}|${aujourdhui}`; if (stock.lit('budget', null)?.cle === cle) return;
   const b = { cle, ...resumeBudget(JSON.parse(await telecharge(f)), aujourdhui) }; stock.note('budget', b);
-  for (const a of actions ? joursTenus(b, actions(), aujourdhui) : []) stock.ajouter(a);
 }
 const total = (b, jour) => arrondi(b.ops.filter(o => o.jour === jour).reduce((n, o) => n + o.montant, 0));
 /** Objectif d'une journée : le budget du mois, sinon une journée habituelle (médiane des 30 jours d'avant). */
 export function objectifJour(b, jour) {
   const plan = b.plans[jour.slice(0, 7)]; if (plan) { const [a, m] = jour.split('-').map(Number); return { prevu: true, montant: arrondi(plan.total / new Date(a, m, 0).getDate()) }; }
   const l = Array.from({ length: 30 }, (_, i) => total(b, ajoute(jour, -1 - i))).sort((x, y) => x - y); return { prevu: false, montant: arrondi((l[14] + l[15]) / 2) };
-}
-/** XP finances automatique : une fois par jour, si la veille est connue et sous l'objectif. Même identifiant sur tous les appareils. */
-export function joursTenus(b, actions, aujourdhui) {
-  const debut = actions.filter(a => !a.auto).reduce((m, a) => a.jour < m ? a.jour : m, aujourdhui), maj = jourLocal(new Date(b.maj)), r = [];
-  for (let i = 6; i >= 0; i--) { const j = ajoute(aujourdhui, -i), hier = ajoute(j, -1);
-    if (j > debut && j <= maj && !actions.some(a => a.type === 'budget' && a.jour === j) && total(b, hier) <= objectifJour(b, hier).montant) r.push({ id: `budget-${j}`, type: 'budget', jour: j, auto: true }); }
-  return r;
 }
 /** Avis du matin sur les dépenses de la veille. « eur » met en forme les montants (ou les cache). */
 export function brief(b, aujourdhui, heure, eur) {
