@@ -1,3 +1,4 @@
+import { ALIMENTS, MOMENTS, bascule, habituels, momentDe, repasDu } from '../moteur/repas.js';
 import { ajoute, lundi, jourLocal, heureLocale, jourSemaine, ecart } from '../moteur/dates.js';
 import { etat, due } from '../moteur/etat.js'; import { niveau } from '../moteur/regles.js';
 import { PROGRAMME, prevues, prochaineCharge } from '../moteur/seances.js'; import { rangAcquis, force1 } from '../moteur/rangs.js';
@@ -8,7 +9,8 @@ const P = new URLSearchParams(location.search), $ = s => document.querySelector(
 const decal = P.get('maintenant') ? new Date(P.get('maintenant')) - Date.now() : 0, mtn = () => new Date(Date.now() + decal);
 const h = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), JRS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
 const jolie = j => new Date(j + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }), nb = x => String(x).replace('.', ',');
-const VUES = [['jour', 'Jour'], ['suivi', 'Suivi'], ['seance', 'Séance'], ['agenda', 'Agenda'], ['budget', 'Budget'], ['progres', 'Progrès']];
+const VUES = [['jour', 'Jour'], ['suivi', 'Suivi'], ['seance', 'Séance'], ['agenda', 'Agenda'], ['budget', 'Budget'], ['progres', 'Progrès'], ['reglages', 'Paramètres']];
+const ICONES = { jour: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>', suivi: '<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z"/>', seance: '<path d="M3 10v4M6 7v10M18 7v10M21 10v4M6 12h12"/>', agenda: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/>', budget: '<path d="M18 7.500A7 7 0 1 0 18 16.500M4 10.500h9M4 13.500h9"/>', progres: '<path d="M4 19V13M10 19V9M16 19V5M4 21h16"/>', reglages: '<path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.800"/><circle cx="9" cy="17" r="2.800"/>' };
 let vue = S.relit('vue', 'jour'), sem = 0, choisi = null, fete = 0, eclot = 0, touche = Date.now(), A, E, J;
 const surDuo = !!window.Pont || P.has('duo');
 /** Le Duo est au mur : montants cachés, visibles 15 s après un toucher. */
@@ -67,7 +69,7 @@ function vueJour() {
   ${[...evLe(J), ...autres(J)].map(e => info(h(e.titre), h(e.heure ?? 'Journée'), 'agenda', '#2097cf')).join('')}
   ${info('Eau', eau === null ? 'À noter' : `${litres(eau)} bus`, 'suivi', '#8fd3f2')}${a ? info('Budget', h(a.titre), 'budget', { bon: '#7fdc4a', haut: '#eb3322', attente: '#fff' }[a.ton]) : ''}
   <form data-f="quete" class="rang"><input name="t" maxlength="80" placeholder="Ajouter une quête" aria-label="Ajouter une quête" required><button class="petit p" aria-label="Ajouter">+</button></form></div>` };
-  return `<header class="entete"><button id="masc" data-a="caresse" aria-label="Voltli"><img src="mascotte/${img}.webp" alt=""></button><div class="pousse"><p class="date">${h(jolie(J))}, ${heureLocale(mtn())}</p><h1>${f ? { haut: 'Bien reposé.', normal: 'Journée normale.', bas: 'Vas-y doucement.' }[f.ton] : 'Bonne journée.'} <span>${suite}</span></h1></div><button class="roue" data-a="vue" data-id="reglages" aria-label="Réglages"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.8"/><circle cx="9" cy="17" r="2.8"/></svg></button></header>${vieux ? pied() : ''}
+  return `<header class="entete"><button id="masc" data-a="caresse" aria-label="Voltli"><img src="mascotte/${img}.webp" alt=""></button><div class="pousse"><p class="date">${h(jolie(J))}, ${heureLocale(mtn())}</p><h1>${f ? { haut: 'Bien reposé.', normal: 'Journée normale.', bas: 'Vas-y doucement.' }[f.ton] : 'Bonne journée.'} <span>${suite}</span></h1></div></header>${vieux ? pied() : ''}
   <div class="grille ${dernierJour(j => Object.keys(duJour(j)).length > 1) ? '' : 'sans'}">${blocs.forme}${blocs.afaire}${mode() === 'duo' ? '' : vueDroite()}</div>`;
 }
 /** Dernière synchro, sur chaque page. Au-delà de 36 h, c'est écrit en clair. */
@@ -140,21 +142,19 @@ function carteActivite() {
 }
 function carteSemaine() { const l = lundi(J), ss = seances(l), n = E.semaines[l] ?? 0;
   return `<div class="carte"><div class="rang"><h2 class="pousse">Ma semaine</h2><b>${n} / 5</b></div><div class="bande">${JRS.map((x, i) => { const j = ajoute(l, i), s = ss.find(z => z.jour === j); return `<div class="${j === J ? 'auj' : ''}"><i class="${s?.etat ?? 'repos'}">${s?.etat === 'faite' ? '✓' : ''}</i><span>${x}</span></div>`; }).join('')}</div></div>`; }
-const teinte = r => r === null ? '#e6dcc4' : r < 0.4 ? '#eb3322' : r < 0.8 ? '#ffc737' : '#7fdc4a';
+const teinte = r => r < 0.4 ? '#eb3322' : r < 0.8 ? '#ffc737' : '#7fdc4a';
 function carteCorps() {
-  const R = recuperation(A, +mtn()), c = (m, d) => `<path d="${d}" fill="${teinte(R[m])}"/>`, x2 = f => f + `<g transform="matrix(-1 0 0 1 120 0)">${f}</g>`, peau = d => `<path d="${d}" fill="#fff9ea"/>`;
-  const base = `<circle cx="60" cy="18" r="13" fill="#fff9ea"/>` + peau('M53 30h14v9H53z') + x2(peau('M24 92l-6 30 7 2 8-30z') + peau('M20 124q-6 8-2 14l6-1 3-12z') + peau('M37 176l2 46h12l4-46z') + peau('M39 222l-6 8h18v-8z'));
-  const face = base + peau('M42 74h36l-2 38H44z') + x2(c('epaules', 'M42 40q-16 0-18 18l12 4 8-14z') + c('pecs', 'M59 43H45q-8 6-6 20 10 10 20 5z') + c('biceps', 'M24 61l-4 30 11 3 6-31z') + c('quadriceps', 'M43 112h16l-3 62H37q-3-34 6-62z')) + '<path d="M60 76v34M46 86h28M46 97h28" fill="none"/>';
-  const dos = base + x2(c('epaules', 'M42 40q-16 0-18 18l12 4 8-14z') + c('dos', 'M59 38l-15 4q-6 18 3 42l12 4z') + c('triceps', 'M24 61l-4 30 11 3 6-31z') + c('lombaires', 'M59 90l-12-5-2 15h14z') + c('fessiers', 'M59 102H44q-7 14-2 26 12 4 17-2z') + c('ischios', 'M41 131q10 4 17-1l-3 45H37z'));
-  const l = Object.entries(MUSCLES).filter(([m]) => R[m] !== null && R[m] < 1).sort((a, b) => R[a[0]] - R[b[0]]);
-  return `<div class="carte"><h2>Mes muscles</h2><div class="corps"><svg viewBox="0 0 120 234" role="img" aria-label="Corps de face">${face}</svg><svg viewBox="0 0 120 234" role="img" aria-label="Corps de dos">${dos}</svg><div>${l.length ? l.map(([m, n]) => `<p><b>${n}</b> ${Math.round(R[m] * 100)} %</p>`).join('') : Object.values(R).some(x => x !== null) ? '<p>Tout est récupéré.</p>' : '<p>Se colore après ta première séance.</p>'}<p class="gris">Estimation d’après tes séances.</p></div></div></div>`;
+  const R = recuperation(A, +mtn()), connus = Object.values(R).some(x => x !== null), l = Object.entries(MUSCLES).filter(([m]) => R[m] !== null && R[m] < 1).sort((a, b) => R[a[0]] - R[b[0]]);
+  const sil = (cote, nom, ms) => `<div class="sil" role="img" aria-label="Corps ${nom}"><img src="corps/${cote}.webp" alt="">${ms.filter(m => R[m] !== null).map(m => `<i style="background:${teinte(R[m])};--m:url(corps/${cote}-${m}.webp)"></i>`).join('')}</div>`;
+  return `<div class="carte cCorps"><h2>Mes muscles</h2><div class="corps">${sil('face', 'de face', ['pecs', 'epaules', 'biceps', 'quadriceps'])}${sil('dos', 'de dos', ['dos', 'epaules', 'triceps', 'lombaires', 'fessiers', 'ischios'])}</div>
+  ${connus ? `<div class="legende"><span style="--c:#eb3322">Fatigué</span><span style="--c:#ffc737">Ça revient</span><span style="--c:#7fdc4a">Prêt</span></div>${l.length ? `<div class="recup">${l.map(([m, n]) => `<span><b>${n}</b> ${Math.round(R[m] * 100)} %</span>`).join('')}</div>` : '<p>Tout est récupéré.</p>'}` : '<p>Se colore après ta première séance.</p>'}<p class="gris">Estimation d’après tes séances.</p></div>`;
 }
 const vueDroite = () => `${carteReperes()}${carteCourbe()}${carteNuits()}${carteActivite()}`;
 /** Ce qui se note à la main, hors de la page Jour. */
 function vueSuivi() {
-  const js = Array.from({ length: 7 }, (_, i) => ajoute(J, i - 6)), v = js.map(j => mesures(A, j).eau), b = bouteille(A), max = Math.max(200, ...v.map(x => x ?? 0)), repas = !!E.jours[J]?.repas, c = cartesSuivi(); if (essai !== null && essai < b.reste) v[6] = (v[6] ?? 0) + b.reste - essai;
-  return page('suivi', tete('Suivi du jour', v[6] ? `${litres(v[6])} d’eau.` : 'Rien bu de noté.', b.reste < BOUTEILLE || essai !== null ? `Il reste ${litres(essai ?? b.reste)} dans ta bouteille.` : 'Ta bouteille est pleine.'), { ...c,
-    repas: `<div class="carte"><h2>Repas</h2><p class="grand">${repas ? 'Notés' : 'Pas noté'}</p><button class="quete bas ${repas ? 'fait' : ''}" data-a="repas" aria-pressed="${repas}"><span class="rond"></span><span class="pousse">${repas ? 'C’est noté' : 'J’ai noté mes repas'}</span></button></div>`,
+  const js = Array.from({ length: 7 }, (_, i) => ajoute(J, i - 6)), v = js.map(j => mesures(A, j).eau), b = bouteille(A), max = Math.max(200, ...v.map(x => x ?? 0)), duJ = repasDu(A, J), c = cartesSuivi(); if (essai !== null && essai < b.reste) v[6] = (v[6] ?? 0) + b.reste - essai;
+  return page('suivi', tete('Suivi du jour', v[6] ? `${litres(v[6])} d’eau.` : 'Rien bu de noté.', b.reste < BOUTEILLE || essai !== null ? `Il reste ${litres(essai ?? b.reste)} dans ta bouteille.` : 'Ta bouteille est pleine.'), { eau: c.eau,
+    repas: `<div class="carte cRepas"><div class="rang"><h2 class="pousse">Repas</h2><button class="petit p" data-a="noter-repas">Noter un repas</button></div>${MOMENTS.map(([k, n]) => { const l = duJ.filter(x => x.moment === k); return `<div class="moment"><h3>${n}</h3>${l.map(x => `<button class="plat" data-a="noter-repas" data-id="${h(x.id)}"><span class="pousse">${h(x.texte)}</span>${x.proteines ? `<small>${x.proteines} g</small>` : ''}</button>`).join('')}${l.length ? '' : `<button class="vide" data-a="noter-repas" data-moment="${k}">Ajouter</button>`}</div>`; }).join('')}<p class="gris bas">Touche un repas pour le modifier. Les jours passés sont dans Agenda, vue Mois.</p></div>`, ...c,
     hist: `<div class="carte nuits"><h2>Eau, 7 derniers jours</h2><div class="barres">${v.map((x, i) => `<div class="${i === 6 ? 'auj' : ''}"><i style="height:${x ? 100 * x / max : 0}%">${x ? '<u style="flex:1;background:#2097cf"></u>' : ''}</i><small>${JRS[(new Date(js[i] + 'T12:00').getDay() + 6) % 7]}<br>${x === null ? '–' : litres(x)}</small></div>`).join('')}</div></div>` }, ['eau', 'hist']);
 }
 const series = exo => A.filter(a => a.type === 'serie' && a.exo === exo);
@@ -183,10 +183,10 @@ function vueSeance() {
 let moisVu = null, jourVu = null;
 const minsec = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
 function carteJour(j) {
-  const faites = A.filter(a => a.type === 'seance' && a.jour === j), prevue = seances(lundi(j)).filter(s => s.jour === j && s.etat !== 'faite'), m = mesures(A, j), notes = [m.eau !== null && `${litres(m.eau)} d’eau`, m.proteines !== null && `${nb(m.proteines)} g de protéines`, m.sommeil !== null && `${nb(m.sommeil)} h de sommeil`, m.energie !== null && `énergie ${m.energie}/5`].filter(Boolean), tenue = lignesMontre(duJour(j));
+  const faites = A.filter(a => a.type === 'seance' && a.jour === j), prevue = seances(lundi(j)).filter(s => s.jour === j && s.etat !== 'faite'), m = mesures(A, j), notes = [m.eau !== null && `${litres(m.eau)} d’eau`, m.proteines !== null && `${nb(m.proteines)} g de protéines`, m.sommeil !== null && `${nb(m.sommeil)} h de sommeil`, m.energie !== null && `énergie ${m.energie}/5`].filter(Boolean), tenue = lignesMontre(duJour(j)), mange = repasDu(A, j);
   const une = s => { const d = detail(s, A); return `<div class="fait-le"><h3>${h(PROGRAMME[s.seance]?.nom ?? s.seance)}</h3>${d.metres ? `<p>${d.metres.toLocaleString('fr-FR')} m${d.secondes ? ` en ${minsec(d.secondes)}, soit ${minsec(d.allure)} aux 100 m` : ''}</p>` : d.minutes ? `<p>${d.minutes} min, d’après ta montre</p>` : ''}${d.exercices.map(x => `<p><b>${h(x.nom)}</b> ${x.series.map(z => `${nb(z.charge)} kg × ${z.reps}`).join(', ')}</p>`).join('')}${s.seance !== 'natation' && !d.exercices.length ? `<p class="gris">Charges non notées.</p><button class="petit" data-a="charges" data-id="${s.seance}" data-jour="${j}">Ajouter mes charges</button>` : ''}</div>`; };
   const ev = [...evLe(j), ...autres(j)];
-  return `<div class="carte"><h2>${h(jolie(j))}</h2>${faites.map(une).join('')}${prevue.map(s => `<p>${h(PROGRAMME[s.seance].nom)}, ${s.etat === 'ratee' ? 'manquée' : `prévue à ${h(s.heure)}`}</p>`).join('')}${ev.map(e => `<p>${h(e.heure ?? '')} ${h(e.titre)}</p>`).join('')}${notes.length ? `<p class="gris">Suivi : ${notes.join(', ')}.</p>` : ''}${tenue.length ? `<p class="gris">Montre : ${tenue.join(', ')}.</p>` : ''}${tenue.length + faites.length + prevue.length + ev.length + notes.length ? '' : '<p>Rien ce jour-là.</p>'}</div>`;
+  return `<div class="carte"><h2>${h(jolie(j))}</h2>${faites.map(une).join('')}${prevue.map(s => `<p>${h(PROGRAMME[s.seance].nom)}, ${s.etat === 'ratee' ? 'manquée' : `prévue à ${h(s.heure)}`}</p>`).join('')}${ev.map(e => `<p>${h(e.heure ?? '')} ${h(e.titre)}</p>`).join('')}${mange.length ? `<div class="fait-le"><h3>Repas</h3>${MOMENTS.flatMap(([k, n]) => mange.filter(x => x.moment === k).map(x => `<p><b>${n}</b> ${h(x.texte)}${x.proteines ? `, ${x.proteines} g de protéines` : ''}</p>`)).join('')}</div>` : ''}${notes.length ? `<p class="gris">Suivi : ${notes.join(', ')}.</p>` : ''}${tenue.length ? `<p class="gris">Montre : ${tenue.join(', ')}.</p>` : ''}${mange.length + tenue.length + faites.length + prevue.length + ev.length + notes.length ? '' : '<p>Rien ce jour-là.</p>'}</div>`;
 }
 function vueMois() {
   const [a, m] = J.split('-').map(Number), p = new Date(a, m - 1 + moisVu, 1, 12), un = jourLocal(p), mois = un.slice(0, 7), d = lundi(un), C = [], cache2 = {};
@@ -235,11 +235,11 @@ const carteNuage = () => { if (S.estDemo) return ''; const d = S.relit('derniere
 /** Chaque source, sa dernière donnée, et quoi faire en cas de souci. */
 function sources() { const b = S.relit('budget', null), x = S.relit('montre', null), w = A.filter(a => a.source === 'sante' || a.type === 'montre').map(a => a.jour).sort().at(-1);
   return `<div class="carte"><h2>Mes sources</h2>${b ? b.banques.map(x => `<p><b>${h(x.nom)}</b> ${x.ok ? `à jour, dernière opération le ${court(x.derniere)}.` : 'n’a pas répondu. Nouvel essai demain à 8 h, PC allumé.'}</p>`).join('') : '<p><b>Banques</b> pas encore lues.</p>'}<p><b>Apple Santé</b> ${x ? `export du ${court(jourLocal(new Date(x.date)))} à ${heureLocale(new Date(x.date))}.${mtn() - new Date(x.date) > 1296e5 ? ' Plus rien depuis plus d’un jour et demi : ouvre Health Data Export sur l’iPhone.' : ''}${x.seances ? ` ${x.seances} séance(s) reçue(s), pas encore lues par le hub.` : ''}` : w ? `dernière donnée reçue le ${court(w)}.` : 'pas encore reliée à ton iPhone.'}</p></div>`; }
-const vueReglages = () => page('reglages', tete('Réglages', 'Réglages.', S.relit('derniere', null) ? 'Tout ce qui alimente ton hub.' : 'Commence par te connecter.'), { quetes: `<div class="carte"><h2>Mes quêtes</h2>${E.quetes.filter(q => !q.supprimee && (q.jours || q.le >= J)).map(q => `<div class="rang" style="margin-top:6px"><span class="pousse">${h(q.titre)}</span><button class="petit" data-a="repete" data-id="${h(q.ref)}">${q.jours ? 'Tous les jours' : 'Une fois'}</button><button class="petit" data-a="suppr-q" data-id="${h(q.ref)}">Supprimer</button></div>`).join('') || '<p>Aucune pour l’instant.</p>'}</div>`, nuage: carteNuage(), sources: S.estDemo ? '' : sources(), anniv: `<form class="carte" data-f="anniv"><h2>Ajouter un anniversaire</h2><div class="rang" style="margin-top:8px"><input name="n" placeholder="Prénom" aria-label="Prénom" required><input type="date" name="j" aria-label="Date" required><button class="p">OK</button></div></form>`, pause: `<div class="carte"><h2>Pause</h2><p>Malade ou en vacances : la série est gelée et Voltli ne boude pas.</p><button data-a="pause" style="margin-top:8px">${E.enPause ? 'En pause' : 'Mettre en pause 7 jours'}</button></div>`, sauve: `<div class="carte"><h2>Sauvegarde</h2><p>${A.length} actions sur cet appareil.${E.erreurs ? ` ${E.erreurs} ligne(s) illisible(s), conservées.` : ''} </p>${window.Pont ? '' : '<button data-a="export" style="margin-top:8px">Télécharger mes données</button>'}</div>` }, ['quetes', 'anniv', 'pause']);
+const vueReglages = () => page('reglages', tete('Paramètres', 'Paramètres.', S.relit('derniere', null) ? 'Tout ce qui alimente ton hub.' : 'Commence par te connecter.'), { quetes: `<div class="carte"><h2>Mes quêtes</h2>${E.quetes.filter(q => !q.supprimee && (q.jours || q.le >= J)).map(q => `<div class="rang" style="margin-top:6px"><span class="pousse">${h(q.titre)}</span><button class="petit" data-a="repete" data-id="${h(q.ref)}">${q.jours ? 'Tous les jours' : 'Une fois'}</button><button class="petit" data-a="suppr-q" data-id="${h(q.ref)}">Supprimer</button></div>`).join('') || '<p>Aucune pour l’instant.</p>'}</div>`, nuage: carteNuage(), sources: S.estDemo ? '' : sources(), anniv: `<form class="carte" data-f="anniv"><h2>Ajouter un anniversaire</h2><div class="rang" style="margin-top:8px"><input name="n" placeholder="Prénom" aria-label="Prénom" required><input type="date" name="j" aria-label="Date" required><button class="p">OK</button></div></form>`, pause: `<div class="carte"><h2>Pause</h2><p>Malade ou en vacances : la série est gelée et Voltli ne boude pas.</p><button data-a="pause" style="margin-top:8px">${E.enPause ? 'En pause' : 'Mettre en pause 7 jours'}</button></div>`, sauve: `<div class="carte"><h2>Sauvegarde</h2><p>${A.length} actions sur cet appareil.${E.erreurs ? ` ${E.erreurs} ligne(s) illisible(s), conservées.` : ''} </p>${window.Pont ? '' : '<button data-a="export" style="margin-top:8px">Télécharger mes données</button>'}</div>` }, ['quetes', 'anniv', 'pause']);
 const avis = () => { const b = S.relit('budget', null); return b && brief(b, J, heureLocale(mtn()), eur); }, TONS = { bon: '#cff5b4', haut: '#ffd0c9', attente: '#fff9ea' };
 function vueBudget() {
   const b = S.relit('budget', null), ouvrir = '<button data-a="ouvrir-budget">Ouvrir Mon budget</button>';
-  if (!b) return moities(`${tete('Budget', 'Pas encore de budget.', '')}<div class="carte"><p>${N.relie() ? 'Je lis « Mon budget » à la prochaine synchro.' : 'Connecte le hub à OneDrive dans Réglages pour voir ton budget ici.'}</p></div>`, ouvrir);
+  if (!b) return moities(`${tete('Budget', 'Pas encore de budget.', '')}<div class="carte"><p>${N.relie() ? 'Je lis « Mon budget » à la prochaine synchro.' : 'Connecte le hub à OneDrive dans Paramètres pour voir ton budget ici.'}</p></div>`, ouvrir);
   const p = pointBudget(b, J), mois = m => new Date(m + '-15T12:00').toLocaleDateString('fr-FR', { month: 'long' }), pl = p.plan, sv = b.plans[b.suivant], E2 = [...b.enveloppes, { id: 'especes', icone: '💶', nom: 'Retraits d’espèces' }, { id: 'autres', icone: '❔', nom: 'Non classé' }, { id: 'fixe', icone: '📌', nom: 'Abonnements, charges' }];
   const vieux = (Date.now() + decal - new Date(b.maj)) > 864e5, lignes = E2.filter(e => p.cats[e.id] || pl?.env[e.id]).map(e => ({ ...e, v: p.cats[e.id] ?? 0, max: pl?.env[e.id] ?? 0 })).sort((x, y) => y.v - x.v), haut = Math.max(1, ...lignes.map(l => l.v));
   const barre = l => { const trop = pl && l.v > l.max; return `<div class="env"><span class="pousse">${l.icone} ${h(l.nom)}</span><b>${eur(l.v)}${pl ? ` / ${eur(l.max)}` : ''}</b><div class="jauge"><div style="width:${cache() ? 0 : Math.min(100, 100 * l.v / (pl ? l.max || 1 : haut))}%;background:var(${trop ? '--rouge' : '--vert'})"></div></div></div>`; };
@@ -257,6 +257,29 @@ function dessineJour() {
   const z = $('#jour'), y = z.scrollTop, avant = $('#masc img'); z.innerHTML = vueJour(); const neuve = $('#masc img');
   if (avant?.getAttribute('src') === neuve.getAttribute('src')) neuve.replaceWith(avant); z.scrollTop = y;
 }
+/** Voile flou : le menu ou la saisie d'un repas s'ouvre par-dessus la page. */
+let m0 = null, dessus = null;
+function ouvre(quoi) {
+  dessus = quoi; const r = document.documentElement; r.classList.toggle('menu', quoi === 'menu'); r.classList.toggle('feuille', quoi === 'feuille');
+  $('#burger').setAttribute('aria-expanded', quoi === 'menu'); $('#burger').setAttribute('aria-label', quoi ? 'Fermer' : 'Ouvrir le menu'); $('#nav').inert = quoi !== 'menu'; $('#feuille').inert = quoi !== 'feuille'; $('#cadre').inert = !!quoi;
+  if (quoi === 'menu') $('#nav .on')?.focus({ preventScroll: true });
+}
+let plat = null;
+/** Formulaire d'un repas. Il n'est pas redessiné pendant la saisie. */
+function dessineFeuille() {
+  const { id, moment, jour, texte, proteines } = plat, hab = id ? [] : habituels(A, moment);
+  $('#feuille').innerHTML = `<form data-f="repas"><h2>${id ? 'Modifier le repas' : 'Noter un repas'}</h2>
+  <div class="segments">${MOMENTS.map(([k, n]) => `<button type="button" data-a="plat" data-moment="${k}" aria-pressed="${k === moment}">${n}</button>`).join('')}</div>
+  <div class="segments deux">${[[J, 'Aujourd’hui'], [ajoute(J, -1), 'Hier']].map(([j, n]) => `<button type="button" data-a="plat" data-jour="${j}" aria-pressed="${j === jour}">${n}</button>`).join('')}</div>
+  ${hab.length ? `<p class="gris">Tes habituels</p><div class="puces">${hab.map(x => `<button type="button" data-a="habituel" data-texte="${h(x.texte)}" data-p="${x.proteines ?? ''}">${h(x.texte)}${x.proteines ? ` <small>${x.proteines} g</small>` : ''}</button>`).join('')}</div>` : ''}
+  <label>Ce que tu as mangé<textarea name="texte" rows="2" maxlength="200" placeholder="Poulet, riz, haricots verts" required>${h(texte)}</textarea></label>
+  <p class="gris">Ajout rapide, protéines approximatives</p><div class="puces">${ALIMENTS.map(([n, g], i) => `<button type="button" data-a="aliment" data-id="${i}" aria-pressed="false">${n} <small>${g} g</small></button>`).join('')}</div>
+  <label>Protéines en grammes, si tu veux<input name="p" type="number" inputmode="numeric" min="0" max="300" step="1" value="${proteines ?? ''}"></label>
+  <div class="rang fin"><button class="v pousse">Enregistrer</button>${id ? '<button type="button" data-a="suppr-repas">Supprimer</button>' : ''}<button type="button" data-a="fermer">Annuler</button></div></form>`; puces();
+}
+const champs = () => $('#feuille form').elements;
+const puces = () => { const l = champs().texte.value.toLowerCase().split(',').map(x => x.trim()); document.querySelectorAll('#feuille [data-a=aliment]').forEach(b => b.setAttribute('aria-pressed', l.includes(ALIMENTS[b.dataset.id][0].toLowerCase()))); };
+const garde = () => { const f = champs(); plat.texte = f.texte.value; plat.proteines = f.p.value === '' ? null : +f.p.value; };
 let appui = false, enAttente = false, tire = null;
 /** Redessiner sous le doigt ferait perdre l'appui : on attend qu'il soit relevé. */
 const relache = () => setTimeout(() => { appui = false; if (enAttente && !tire) rendre(); }, 60);
@@ -265,13 +288,13 @@ function rendre(force) {
   if ((appui || tire) && !force) { enAttente = true; return; } enAttente = false;
   const m = mode(), v = vue === 'jour' && m === 'duo' ? 'droite' : vue, nuit = heureLocale(mtn()) >= '22:30' || heureLocale(mtn()) < '06:30' || (surDuo && Date.now() - touche > 3e5);
   document.body.className = `${m} v-${v} ${nuit ? 'nuit' : ''} ${etale() ? 'etale' : ''}`;
-  $('#nav').innerHTML = VUES.map(([k, n]) => `<button data-a="vue" data-id="${k}" class="${k === vue ? 'on' : ''}">${n}</button>`).join('');
+  if (m0 !== vue) { m0 = vue; $('#nav').innerHTML = VUES.map(([k, n], i) => `<button data-a="vue" data-id="${k}" class="${k === vue ? 'on' : ''}" ${k === vue ? 'aria-current="page"' : ''} style="--i:${i}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONES[k]}</svg>${n}</button>`).join(''); }
   const saisie = !force && document.activeElement?.closest('input,select'); // ne jamais effacer une saisie en cours
   if (!(saisie && $('#jour').contains(saisie))) dessineJour();
   if (V[v] && !(saisie && $('#vue').contains(saisie))) { const y = $('#vue').scrollTop; $('#vue').dataset.v = v; $('#vue').innerHTML = V[v](); $('#vue').scrollTop = y; }
 }
 /** Regarder le brief suffit : 10 XP finances, une fois par jour. */
-const va = v => { if (v === 'budget' && S.relit('budget', null) && avis()?.ton !== 'attente' && !E.jours[J]?.budget) agir({ type: 'budget' }, 'Brief lu.'); vue = v; S.note('vue', v); choisi = null; rendre(true); $('#vue').scrollTop = 0; };
+const va = v => { ouvre(null); document.documentElement.classList.remove('cache'); if (v === 'budget' && S.relit('budget', null) && avis()?.ton !== 'attente' && !E.jours[J]?.budget) agir({ type: 'budget' }, 'Brief lu.'); vue = v; S.note('vue', v); choisi = null; rendre(true); $('#vue').scrollTop = 0; };
 function finSeance(c, extra) {
   const p = PROGRAMME[c.seance], ex = p.exercices.filter(x => !c.passes.includes(x.id)); let f = extra;
   if (!f) { const prevu = ex.length * 3, faites = ex.reduce((n, x) => n + Math.min(3, series(x.id).filter(a => a.sess === c.sess).length), 0);
@@ -280,6 +303,12 @@ function finSeance(c, extra) {
   S.note('encours', null); agir({ type: 'seance', seance: c.seance, sess: c.sess, ...f, jour: c.jour }, f.faites >= f.prevues ? 'Séance complète !' : 'Séance courte validée.'); va('jour');
 }
 const ACTES = {
+  menu: () => ouvre(dessus ? null : 'menu'), fermer: () => ouvre(null),
+  'noter-repas': d => { const x = d.id && A.find(a => a.id === d.id); plat = x ? { id: x.id, moment: x.moment, jour: x.jour, texte: x.texte, proteines: x.proteines ?? null } : { moment: d.moment ?? momentDe(heureLocale(mtn())), jour: J, texte: '', proteines: null }; dessineFeuille(); $('#feuille').scrollTop = 0; ouvre('feuille'); },
+  plat: d => { garde(); if (d.moment) plat.moment = d.moment; else plat.jour = d.jour; dessineFeuille(); },
+  habituel: d => { champs().texte.value = d.texte; champs().p.value = d.p; puces(); },
+  aliment: d => { const [n, g] = ALIMENTS[d.id], f = champs(), [t, mis] = bascule(f.texte.value, n); f.texte.value = t; f.p.value = Math.max(0, +f.p.value + (mis ? g : -g)) || ''; puces(); },
+  'suppr-repas': () => { S.ajouter({ type: 'annule', cible: plat.id, jour: J }, mtn()); ouvre(null); lireTout(); toast('Repas supprimé.'); rendre(true); },
   connecter: () => N.connecter(), synchro: () => synchro(), deconnecter: () => { if (confirm('Déconnecter cet appareil ? Tes données restent ici et dans OneDrive.')) { N.deconnecter(); rendre(true); } },
   bouteille: d => { if (d.id === 'efface') regle(BOUTEILLE); else if (d.id === 'valide') verrouille(); else boire(d.id === 'finie' ? { reste: 0 } : { neuve: true }); }, energie: d => { S.ajouter({ type: 'mesure', cle: 'energie', valeur: +d.id, jour: J }, mtn()); lireTout(); rendre(true); },
   info: d => { infoVue = infoVue === d.id ? null : d.id; rendre(true); }, courbe: d => { courbe = d.id; rendre(true); }, cal: d => { moisVu = d.id === 'mois' ? 0 : null; jourVu = J; choisi = null; rendre(true); }, mois: d => { moisVu = d.id === '0' ? 0 : moisVu + +d.id; rendre(true); }, 'voir-jour': d => { jourVu = d.id; rendre(true); },
@@ -288,7 +317,6 @@ const ACTES = {
   vue: d => va(d.id), sem: d => { sem = d.id === '0' ? 0 : sem + +d.id; choisi = null; rendre(true); }, ferme: () => { choisi = null; rendre(true); },
   caresse: () => { fete = Date.now() + 3000; rendre(); const l = Object.values(PHRASES).flat(); toast(E.stade === 'oeuf' ? PHRASES.oeuf[0] : l[1 + Math.floor(Math.random() * (l.length - 1))]); setTimeout(rendre, 3100); }, annuler: d => { S.ajouter({ type: 'annule', cible: d.id, jour: J }, mtn()); lireTout(); $('#toast').classList.remove('on'); rendre(true); },
   quete: d => { const q = quetesDuJour().find(x => x.ref === d.id); if (q.fait) return defaire(a => a.type === 'quete' && a.ref === d.id); agir({ type: 'quete', ref: d.id, domaine: q.domaine, principale: !!q.principale }, 'Quête validée.'); },
-  repas: () => E.jours[J]?.repas ? defaire(a => a.type === 'repas') : agir({ type: 'repas' }, 'Repas notés.'),
   'ouvrir-seance': d => { va('seance'); choisi = d.id; rendre(true); }, commencer: d => { S.note('encours', { seance: d.id, jour: J, sess: `${J}-${d.id}-${Date.now().toString(36)}`, courte: !!d.courte, passes: [] }); choisi = null; rendre(true); },
   douleur: d => { const c = S.relit('encours'); c.passes.push(d.id); S.note('encours', c); toast('Exercice passé, sans pénalité. Si la douleur dure, demande un avis médical.'); rendre(true); },
   terminer: () => finSeance(S.relit('encours')), abandon: () => { if (confirm('Quitter la séance ? Les séries notées sont gardées.')) { S.note('encours', null); va('jour'); } },
@@ -304,6 +332,7 @@ const nouvelEv = e => { S.ajouter({ type: 'evenement', ref: 'e' + Date.now().toS
 const modifEv = (ref, e) => agir({ type: 'evenement-modif', ref, ...e }, 'Rendez-vous modifié.', false);
 const bougeSeance = (seance, vers, heure) => agir({ type: 'deplacer', semaine: ajoute(lundi(J), sem * 7), seance, vers, heure }, 'Séance déplacée.', false);
 const FORMES = {
+  repas: () => { garde(); const { id, moment, jour, texte, proteines } = plat; if (!texte.trim()) return toast('Écris ce que tu as mangé.'), false; if (id) S.ajouter({ type: 'annule', cible: id, jour: J }, mtn()); ouvre(null); agir({ type: 'repas', moment, jour, texte: texte.trim(), ...(proteines ? { proteines } : {}) }, id ? 'Repas modifié.' : 'Repas noté.', !id); },
   quete: f => { const libres = E.quetes.filter(q => due(q, J) && !q.principale).length; if (libres >= 3) return toast('Trois quêtes secondaires au maximum. Termine ou supprime-en une.'); agir({ type: 'creer', ref: 'q' + Date.now().toString(36), titre: f.t.value.trim(), domaine: 'quotidien', le: J }, 'Quête ajoutée.', false); },
   mesure: (f, d) => { agir({ type: 'mesure', cle: d.cle, valeur: +f.v.value }, d.cle === 'sommeil' ? 'Sommeil noté.' : 'Protéines notées.', false); f.v.value = ''; },
   phrase: f => { const c = comprendre(f.t.value, J); if (!c) return toast('Je n’ai pas compris la date. Essaie « Dentiste jeudi 18h ».'), false; const { jour, ...r } = c; nouvelEv({ ...r, pour: jour }); toast(`${c.titre}, ${jolie(jour)}${c.heure ? ' à ' + c.heure : ''}`); },
@@ -326,6 +355,10 @@ document.addEventListener('pointercancel', () => { if (verse) { verse = null; re
 document.addEventListener('visibilitychange', () => { if (document.hidden) verrouille(); }); addEventListener('pagehide', verrouille);
 document.addEventListener('keydown', e => { if (e.target.id !== 'bout') return; const p = { ArrowDown: -10, ArrowLeft: -10, ArrowUp: 10, ArrowRight: 10 }[e.key]; if (!p) return; e.preventDefault(); const a = bouteille(A).reste; regle(Math.max(0, Math.min(a, (essai ?? a) + p))); $('#bout')?.focus(); });
 document.addEventListener('click', e => { touche = Date.now(); const b = e.target.closest('[data-a]'); if (b && b.tagName !== 'FORM') ACTES[b.dataset.a]?.(b.dataset); });
+document.addEventListener('input', e => { if (e.target.name === 'texte' && e.target.closest('#feuille')) puces(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && dessus) { ouvre(null); $('#burger').focus(); } });
+/** Le bouton du menu s'efface en descendant, pour ne rien recouvrir, et revient dès qu'on remonte. */
+document.addEventListener('scroll', e => { const z = e.target; if (z.id !== 'jour' && z.id !== 'vue') return; const y = z.scrollTop, av = +z.dataset.y || 0; if (Math.abs(y - av) < 6 && y > 20) return; z.dataset.y = y; document.documentElement.classList.toggle('cache', y > 20 && y > av); }, true);
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target; if (FORMES[f.dataset.f]?.(f.elements, f.dataset) !== false) { document.activeElement?.blur(); rendre(true); } });
 document.addEventListener('change', e => { if (e.target.dataset.c === 'seance') { choisi = e.target.value; rendre(true); } });
 document.addEventListener('dragstart', e => { const b = e.target.closest?.('.ev[draggable=true]'); if (b) { tire = { ...b.dataset }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); } });

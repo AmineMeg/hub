@@ -29,6 +29,7 @@ export function bouteille(actions) {
 export function mesures(actions, jour) {
   const r = { eau: null, proteines: null, sommeil: null, energie: null };
   for (const a of actions) if (a.type === 'mesure' && a.jour === jour && a.cle in r) r[a.cle] = ['eau', 'proteines'].includes(a.cle) ? Math.max(0, (r[a.cle] ?? 0) + a.valeur * (a.cle === 'eau' ? VERRE : 1)) : a.valeur;
+  for (const a of actions) if (a.type === 'repas' && a.jour === jour && a.proteines) r.proteines = (r.proteines ?? 0) + a.proteines;
   const b = bouteille(actions).bu[jour]; if (b !== undefined) r.eau = (r.eau ?? 0) + b;
   return r;
 }
