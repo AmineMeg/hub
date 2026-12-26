@@ -3,7 +3,7 @@ import { ajoute, lundi, jourLocal, heureLocale, jourSemaine, ecart } from '../mo
 import { etat, due } from '../moteur/etat.js'; import { niveau } from '../moteur/regles.js';
 import { PROGRAMME, prevues, prochaineCharge } from '../moteur/seances.js'; import { rangAcquis, force1 } from '../moteur/rangs.js';
 import { humeur } from '../moteur/humeur.js'; import { comprendre } from '../moteur/phrase.js';
-import { evenements as evs } from '../moteur/agenda.js'; import * as N from './nuage.js';
+import { resumeWidget } from '../moteur/widget.js'; import { evenements as evs } from '../moteur/agenda.js'; import * as N from './nuage.js';
 import { recuperation, mesures, montreDu, detail, MUSCLES, bouteille, BOUTEILLE } from '../moteur/corps.js'; import { pointBudget, brief, matin } from '../moteur/budget.js'; import { forme, norme, place } from '../moteur/forme.js'; import * as S from './stock.js';
 const P = new URLSearchParams(location.search), $ = s => document.querySelector(s);
 const decal = P.get('maintenant') ? new Date(P.get('maintenant')) - Date.now() : 0, mtn = () => new Date(Date.now() + decal);
@@ -418,9 +418,14 @@ function rappels() {
     for (const [n, m] of [[0, 'Aujourd’hui.'], [1, 'Demain.'], [7, 'Dans une semaine.']]) for (const e of evLe(ajoute(j, n))) if (e.annuel) met(j, '09:00', 0, e.titre, m); }
   const json = JSON.stringify(l.sort((a, b) => a.t - b.t).slice(0, 60)); if (json !== derniersRappels) { derniersRappels = json; Pont.rappels(json); }
 }
+/** Résumé pour le widget de l'iPhone : séances à faire, rendez-vous, eau et budget du jour. */
+function resume() {
+  if (decal) return null; lireTout(); const js = Array.from({ length: 8 }, (_, i) => ajoute(J, i));
+  return resumeWidget({ jour: J, heure: heureLocale(mtn()), eau: mesures(A, J).eau, budget: S.relit('budget', null), quetes: quetesDuJour(), stade: E.stade, rdv: js.flatMap(j => [...seances(lundi(j)).filter(s => s.jour === j && !['faite', 'ratee'].includes(s.etat)).map(s => ({ jour: j, heure: s.heure, titre: PROGRAMME[s.seance].nom, genre: 'seance' })), ...evLe(j).map(e => ({ ...e, jour: j, genre: 'perso' })), ...autres(j).map(e => ({ ...e, genre: e.travail ? 'travail' : 'perso' }))]) });
+}
 /** Synchro au lancement, 4 s après une action, au retour sur la page et toutes les 2 minutes. */
 async function synchro() {
-  if (S.estDemo || !N.relie()) return; const f = N.synchro({ actions: () => S.charger().actions, aujourdhui: jourLocal(new Date()), maintenant: Date.now(), seances: l => { lireTout(); return seances(l); } });
+  if (S.estDemo || !N.relie()) return; const f = N.synchro({ actions: () => S.charger().actions, aujourdhui: jourLocal(new Date()), maintenant: Date.now(), seances: l => { lireTout(); return seances(l); }, resume });
   if (vue === 'reglages') rendre(); await f; const avant = E; lireTout(); feter(avant); rendre();
 }
 let bientot; S.surAjout(() => { clearTimeout(bientot); bientot = setTimeout(synchro, 4000); });

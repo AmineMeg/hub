@@ -66,5 +66,11 @@ async function montre({ api, telecharge, stock, actions, aujourdhui, maintenant,
   if (x && !(avant?.date > x.date)) { for (const a of depuisExport(x, actions(), aujourdhui)) stock.ajouter(a); stock.note('montre', { date: x.date, jours: x.jours, seances: x.seances }); }
   stock.note('montreVus', { ...vus });
 }
-export async function synchroniser(c) { await journaux(c); const r = await agendas(c); await lireBudget(c).catch(() => {}); await montre(c).catch(() => {}); // facultatif : une panne ici ne bloque pas le reste
+/** Résumé du widget iPhone, déposé sur le relais quand il change, et au moins toutes les heures pour prouver qu'il est à jour. */
+async function widget({ api, telecharge, stock, maintenant, relais, resume }) {
+  const r = relais && resume?.(); if (!r) return; const texte = JSON.stringify(r), e = stock.lit('widget', {}); if (e.texte === texte && +maintenant - e.quand < 36e5) return;
+  const acces = JSON.parse(await telecharge(await api('GET', '/me/drive/root:/Hub/relais.json'))); if (!acces.url) return;
+  await relais(acces, '?resume', { ...r, maj: +maintenant }); stock.note('widget', { texte, quand: +maintenant });
+}
+export async function synchroniser(c) { await journaux(c); const r = await agendas(c); await lireBudget(c).catch(() => {}); await montre(c).catch(() => {}); await widget(c).catch(() => {}); // facultatif : une panne ici ne bloque pas le reste
   if (c.stock.texte().length !== c.stock.lit('envoye', 0)) await journaux(c); return r; }

@@ -12,7 +12,7 @@ export async function connecter(silencieux = false) {
   const q = new URLSearchParams({ client_id: CLIENT, response_type: 'code', redirect_uri: RETOUR, response_mode: 'query', scope: PORTEE, state, code_challenge: defi, code_challenge_method: 'S256' }); if (silencieux) q.set('prompt', 'none');
   const u = `${BASE}/authorize?${q}`; pont ? pont.ouvrir(u) : location.assign(u);
 }
-export const deconnecter = () => { for (const k of ['jeton', 'agendas', 'agendaHub', 'derniere', 'budget', 'montre', 'montreVus']) S.note(k, null); };
+export const deconnecter = () => { for (const k of ['jeton', 'agendas', 'agendaHub', 'derniere', 'budget', 'montre', 'montreVus', 'widget']) S.note(k, null); };
 const attentes = new Map(); window.hubJeton = (n, statut, texte) => { attentes.get(n)?.({ ok: statut === 200, texte }); attentes.delete(n); };
 async function demanderJeton(p) {
   const corps = new URLSearchParams({ client_id: CLIENT, scope: PORTEE, ...p }).toString();
@@ -38,7 +38,7 @@ async function api(methode, chemin, corps) {
   return r.status === 204 ? null : r.json();
 }
 const telecharge = async f => { const r = await fetch(f['@microsoft.graph.downloadUrl']); if (!r.ok) throw new Error('Téléchargement impossible.'); return r.text(); };
-const relais = async (r, chemin) => { if (!/^https:\/\/[a-z0-9.-]+\.workers\.dev\/$/.test(r.url)) throw new Error('Relais inattendu.'); const x = await fetch(r.url + chemin, { headers: { Authorization: `Bearer ${r.code}` } }); if (!x.ok) throw new Error('Relais injoignable.'); return x.json(); };
+const relais = async (r, chemin, corps) => { if (!/^https:\/\/[a-z0-9.-]+\.workers\.dev\/$/.test(r.url)) throw new Error('Relais inattendu.'); const x = await fetch(r.url + chemin, { headers: { Authorization: `Bearer ${r.code}` }, ...(corps && { method: 'POST', body: JSON.stringify(corps) }) }); if (!x.ok) throw new Error('Relais injoignable.'); return x.json(); };
 /** Une seule synchro à la fois, même avec plusieurs onglets ouverts. */
 export async function synchro(contexte) {
   if (!relie() || etatNuage.enCours || !navigator.onLine) return; etatNuage.enCours = true;
