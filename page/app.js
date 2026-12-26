@@ -1,0 +1,221 @@
+import { ajoute, lundi, jourLocal, heureLocale, jourSemaine, ecart } from '../moteur/dates.js';
+import { etat, due } from '../moteur/etat.js'; import { niveau } from '../moteur/regles.js';
+import { PROGRAMME, prevues, prochaineCharge } from '../moteur/seances.js'; import { rangAcquis, force1 } from '../moteur/rangs.js';
+import { humeur } from '../moteur/humeur.js'; import { comprendre } from '../moteur/phrase.js';
+import { evenements as evs } from '../moteur/agenda.js'; import * as N from './nuage.js';
+import { pointBudget, brief } from '../moteur/budget.js'; import * as S from './stock.js';
+const P = new URLSearchParams(location.search), $ = s => document.querySelector(s);
+const decal = P.get('maintenant') ? new Date(P.get('maintenant')) - Date.now() : 0, mtn = () => new Date(Date.now() + decal);
+const h = t => String(t ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), JRS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+const jolie = j => new Date(j + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }), nb = x => String(x).replace('.', ',');
+const VUES = [['jour', 'Jour'], ['seance', 'Séance'], ['agenda', 'Agenda'], ['budget', 'Budget'], ['progres', 'Progrès'], ['reglages', 'Réglages']];
+let vue = S.relit('vue', 'jour'), sem = 0, choisi = null, fete = 0, eclot = 0, touche = Date.now(), A, E, J;
+const surDuo = !!window.Pont || P.has('duo');
+/** Le Duo est au mur : montants cachés, visibles 15 s après un toucher. */
+let visible = 0; const cache = () => surDuo && Date.now() > visible, eur = (n, d = 0) => cache() ? '•••' : n.toLocaleString('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: d, maximumFractionDigits: d });
+/** Duo étalé : une seule fenêtre sur les deux écrans. Rien ne doit passer sous la charnière. */
+const mode = () => innerWidth < 1000 ? 'tel' : surDuo ? 'duo' : 'pc';
+const etale = () => mode() === 'duo' && vue !== 'jour';
+const moities = (g, d) => etale() ? `<div class="moitie">${g}</div><div class="moitie">${d}</div>` : g + d;
+const PHRASES = { oeuf: ['Valide une quête pour me faire éclore.'], fatigue: ['Cinq minutes. Bon, trois.', 'J’ouvre un œil. L’autre suivra.'], pret: ['Bandeau mis. Et toi ?', 'On y va avant que je change d’avis.'], enerve: ['La séance, c’était hier. Je dis ça, je dis rien.', 'Une petite quête et j’oublie tout.'], fete: ['Pas mal du tout.', 'Je suis presque impressionné.'], tranquille: ['Je surveille. Continue.', 'Tout va bien. Pour l’instant.'], dort: ['Zzz.'], inquiet: ['Te revoilà ? Une seule quête suffit.'], curieux: ['Il se prépare quelque chose…'] };
+
+function lireTout() { J = jourLocal(mtn()); const c = S.charger(); A = c.actions; E = etat(A, J); E.erreurs = c.erreurs; rappels(); }
+const evenements = () => evs(A);
+const evLe = j => evenements().filter(e => e.jour === j || (e.annuel && e.jour.slice(5) === j.slice(5) && j >= e.jour)).sort((a, b) => (a.heure ?? '').localeCompare(b.heure ?? ''));
+const debut = () => A.filter(a => !a.auto).reduce((m, a) => a.jour < m ? a.jour : m, J);
+const autres = j => S.relit('agendas', []).filter(e => e.jour === j).sort((a, b) => (a.heure ?? '').localeCompare(b.heure ?? ''));
+const seances = s => prevues(s, A, J, debut()), seanceDu = j => seances(lundi(j)).find(x => x.jour === j);
+function quetesDuJour() {
+  const reste = E.quetes.filter(q => q.le && q.le === ajoute(J, -1) && due(q, q.le) && !Object.entries(E.jours).some(([j, x]) => j >= q.le && x.quetes.has(q.ref)));
+  const fait = r => E.jours[J]?.quetes.has(r); const faitesReport = E.quetes.filter(q => q.le === ajoute(J, -1) && fait(q.ref));
+  return [...E.quetes.filter(q => due(q, J)), ...reste.map(q => ({ ...q, report: true })), ...faitesReport].map(q => ({ ...q, fait: fait(q.ref) }));
+}
+function feter(avant) { if (E.xp <= avant.xp) return; fete = Date.now() + 3500; if (avant.stade === 'oeuf') eclot = Date.now() + 5400; if (E.niveau.n > avant.niveau.n || E.stade !== avant.stade) pluie(); setTimeout(rendre, 3600); if (eclot) setTimeout(rendre, 5500); }
+function agir(action, message, joie = true) {
+  const avant = E, a = S.ajouter({ jour: J, ...action }, mtn()); lireTout();
+  if (joie) feter(avant);
+  const gain = E.xp - avant.xp; toast(`${message}${gain > 0 ? ` +${gain} XP` : ''}`, a.id); rendre(); return a;
+}
+let tt; function toast(texte, id) { const t = $('#toast'); t.innerHTML = `<span>${h(texte)}</span>${id ? `<button class="petit" data-a="annuler" data-id="${h(id)}">Annuler</button>` : ''}`; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 6000); }
+function pluie() { const d = document.createElement('div'); d.id = 'pluie'; d.innerHTML = Array.from({ length: 26 }, () => `<i style="left:${Math.random() * 96}%;animation-delay:${Math.random()}s"></i>`).join(''); document.body.append(d); setTimeout(() => d.remove(), 3500); }
+function humeurActuelle(qs, s) {
+  const jrs = A.filter(a => !a.auto).map(a => a.jour).filter(j => j <= J).sort(), proche = evenements().map(e => { const j = e.annuel ? [J.slice(0, 4), +J.slice(0, 4) + 1].map(y => y + e.jour.slice(4)).find(x => x >= J) : e.jour; return ecart(J, j); }).filter(n => n >= 0);
+  const actif = j => { const x = E.jours[j]; return !!x && (x.xp > 0); };
+  return humeur({ heure: heureLocale(mtn()), fete: fete > Date.now(), seance: s ? { heure: s.heure, faite: s.etat === 'faite' } : null, sansAction: jrs.length ? ecart(jrs.at(-1), J) : 0,
+    retard: jrs.length > 0 && jrs[0] < J && (seances(lundi(J)).some(x => x.etat !== 'faite' && x.etat !== 'prevue') || qs.some(q => q.report && !q.fait)), repos: !s, enPause: E.enPause, agiAujourdhui: actif(J), evenementDans: proche.length ? Math.min(...proche) : null });
+}
+function vueJour() {
+  const s = seanceDu(J), qs = quetesDuJour(), hu = humeurActuelle(qs, s), jr = E.jours[J], principale = qs.find(q => q.principale), oeuf = E.stade === 'oeuf';
+  const img = eclot > Date.now() ? 'oeuf-eclosion' : oeuf ? 'oeuf-tranquille' : `${E.stade}-${hu}`, dit = PHRASES[oeuf ? 'oeuf' : hu], cases = [...(s ? [s.etat === 'faite'] : []), ...qs.map(q => q.fait)];
+  const ligne = (fait, a, titre, droite, id = '') => `<button class="quete ${fait ? 'fait' : ''}" data-a="${a}" data-id="${h(id)}" aria-pressed="${fait}"><span class="rond"></span><span class="pousse">${h(titre)}</span><span class="gris">${h(droite)}</span></button>`;
+  return `<div class="rang"><span class="gros">${heureLocale(mtn())}</span><span class="x">${h(jolie(J))}</span></div>
+  <button id="masc" data-a="caresse" aria-label="Voltli"><img src="mascotte/${img}.webp" alt=""></button><p id="dit">${h(dit[new Date(J).getDate() % dit.length])}</p>
+  <div class="frise" role="img" aria-label="${cases.filter(Boolean).length} sur ${cases.length} faits">${cases.map(c => `<i class="${c ? 'on' : ''}"></i>`).join('')}</div>
+  ${s ? `<div class="carte"><p class="gris">${s.etat === 'rattrapage' ? 'Séance à rattraper' : 'Quête du jour'}, ${h(s.heure)}</p><h2>${h(PROGRAMME[s.seance].nom)}</h2>${s.etat === 'faite' ? '<p>C’est fait. Bien joué.</p>' : `<button class="p" style="width:100%;margin-top:10px" data-a="ouvrir-seance" data-id="${s.seance}">${S.relit('encours', null) ? 'Reprendre' : 'J’y vais'}</button>`}</div>` : principale ? '' : '<div class="carte"><h2>Jour de repos</h2><p>Ça compte comme réussi.</p></div>'}
+  ${qs.map(q => ligne(q.fait, 'quete', q.titre, q.report ? 'Hier' : q.heure ?? (q.principale ? 'Principale' : ''), q.ref)).join('')}
+  ${carteBrief(true)}${ligne(!!jr?.repas, 'repas', 'Repas notés', 'Facultatif')}
+  ${evLe(J).map(e => `<div class="carte rang"><span class="pousse">${h(e.titre)}</span><span class="gris">${h(e.heure ?? 'Aujourd’hui')}</span></div>`).join('')}${autres(J).map(e => `<div class="carte rang"><span class="pousse">${h(e.titre)}</span><span class="gris">${h(e.heure ?? 'Journée')}, Outlook</span></div>`).join('')}
+  <form data-f="quete" class="rang"><input name="t" maxlength="80" placeholder="Nouvelle quête" aria-label="Nouvelle quête" required><button class="p">Ajouter</button></form>`;
+}
+const series = exo => A.filter(a => a.type === 'serie' && a.exo === exo);
+function dernieres(exo, sauf) { const l = series(exo).filter(a => a.sess !== sauf), d = l.at(-1)?.sess; return l.filter(a => a.sess === d); }
+function vueSeance() {
+  const c = S.relit('encours', null);
+  if (!c) { const s = seanceDu(J), cle = choisi ?? (s && s.etat !== 'faite' ? s.seance : seances(lundi(J)).find(x => x.etat !== 'faite')?.seance ?? 'hautA'), p = PROGRAMME[cle];
+    return moities(`<h1>Séance</h1><div class="carte"><label class="gris">Séance<select data-c="seance">${Object.entries(PROGRAMME).map(([k, v]) => `<option value="${k}" ${k === cle ? 'selected' : ''}>${v.nom}</option>`).join('')}</select></label>
+    <ul>${p.distance ? '<li>2,5 km</li>' : p.exercices.map(x => `<li>${h(x.nom)}, 3 × 8 à 12</li>`).join('')}</ul><div class="rang"><button class="v pousse" data-a="commencer" data-id="${cle}">Commencer</button><button data-a="commencer" data-id="${cle}" data-courte="1">Courte</button></div></div>`, `<div class="carte"><h2>Avant de commencer</h2><p>Les deux premières semaines, garde environ 3 répétitions de marge.</p></div>`); }
+  const p = PROGRAMME[c.seance];
+  if (p.distance) return moities(`<h1>Natation</h1><form data-f="natation" class="carte"><label>Distance en mètres<input name="d" type="number" inputmode="numeric" min="50" max="10000" step="50" value="${c.courte ? 1250 : 2500}" required></label><label>Temps en minutes<input name="m" type="number" inputmode="decimal" min="1" max="300" step="0.1" required></label><button class="v" style="width:100%;margin-top:12px">Terminer</button></form>`, '<div class="carte"><h2>Dans l’eau</h2><p>Note la distance et le temps en sortant.</p></div><button data-a="abandon">Quitter sans terminer</button>');
+  const liste = p.exercices.filter(x => !c.passes.includes(x.id));
+  const cartes = liste.map(x => { const der = dernieres(x.id, c.sess), but = prochaineCharge(der, x.pas), ok = series(x.id).filter(a => a.sess === c.sess);
+    return `<div class="carte"><div class="rang"><h2 class="pousse">${h(x.nom)}</h2><button class="petit" data-a="douleur" data-id="${x.id}">Douleur</button></div><p class="gris">${but ? `Objectif ${nb(but.charge)} kg × ${but.reps}. Dernière fois ${nb(der[0].charge)} kg × ${der.map(s => s.reps).join(', ')}` : 'Première fois : choisis une charge facile à contrôler.'}</p>
+    ${Array.from({ length: x.series }, (_, i) => { const f = ok.find(a => a.n === i), pre = ok.at(-1); return f ? `<div class="serie ok"><span>Série ${i + 1}</span><span>${nb(f.charge)} kg</span><span>× ${f.reps}</span><button class="petit" data-a="annuler" data-id="${f.id}">Annuler</button></div>`
+      : `<form class="serie" data-f="serie" data-exo="${x.id}" data-n="${i}"><span>Série ${i + 1}</span><input name="c" type="number" inputmode="decimal" step="0.5" min="0" max="500" required aria-label="Charge en kg" placeholder="kg" value="${pre?.charge ?? but?.charge ?? ''}"><input name="r" type="number" inputmode="numeric" min="1" max="100" required aria-label="Répétitions" value="${but?.reps ?? 10}"><button class="v petit">OK</button></form>`; }).join('')}</div>`; }), n = etale() ? Math.ceil(cartes.length / 2) : cartes.length;
+  return moities(`<div class="rang"><h1 class="pousse">${p.nom}</h1><span class="carte" id="repos" hidden></span></div>${cartes.slice(0, n).join('')}`, `${cartes.slice(n).join('')}<button class="v" data-a="terminer">Terminer la séance</button><button data-a="abandon">Quitter sans terminer</button>`);
+}
+function vueAgenda() {
+  const d = ajoute(lundi(J), sem * 7), ss = seances(d), C = { natation: '#8fd3f2' };
+  const tete = `<div class="rang tete"><h1 class="pousse">Ma semaine</h1><button data-a="sem" data-id="-1" aria-label="Semaine précédente">‹</button><button data-a="sem" data-id="0">Auj.</button><button data-a="sem" data-id="1" aria-label="Semaine suivante">›</button></div>`;
+  const saisie = `<form data-f="phrase" class="rang tete"><input name="t" placeholder="Dentiste jeudi 18h, rappel 1h avant" aria-label="Ajouter à l’agenda" required><button class="p">Ajouter</button></form>${choisi?.ref || choisi?.seance ? editeur(d, ss) : ''}`;
+  const jours = JRS.map((n, i) => { const j = ajoute(d, i); return `<div class="jr ${j === J ? 'auj' : ''}" data-jour="${j}"><h3>${n} ${+j.slice(8)}</h3>
+    ${ss.filter(s => s.jour === j).map(s => `<button class="ev" draggable="${s.etat !== 'faite'}" data-a="edit" data-seance="${s.seance}" style="background:${s.etat === 'faite' ? '#cff5b4' : C[s.seance] ?? '#ff9a8f'}">${h(s.heure)} ${PROGRAMME[s.seance].nom}${{ faite: ' : fait', ratee: ' : manquée', rattrapage: ' : à rattraper' }[s.etat] ?? ''}</button>`).join('')}
+    ${E.quetes.filter(q => due(q, j)).map(q => `<div class="ev" style="background:#fff">${h(q.titre)}</div>`).join('')}
+    ${evLe(j).map(e => `<button class="ev" draggable="${!e.annuel}" data-a="edit" data-ref="${h(e.ref)}" style="background:${e.annuel ? '#ff8fc0' : '#e4d2ff'}">${h(e.heure ?? '')} ${h(e.titre)}</button>`).join('')}
+    ${autres(j).map(e => `<div class="ev outlook">${h(e.heure ?? '')} ${h(e.titre)}</div>`).join('')}</div>`; });
+  if (!etale()) return `${tete}${saisie}<div class="sem">${jours.join('')}</div>`;
+  const suite = []; for (let i = 7; i < 60 && suite.length < 8; i++) { const j = ajoute(d, i), s = i < 14 ? seances(ajoute(d, 7)).filter(x => x.jour === j).map(x => ({ titre: PROGRAMME[x.seance].nom, c: C[x.seance] ?? '#ff9a8f' })) : [];
+    for (const e of [...s, ...evLe(j), ...autres(j).filter(e => !/^anniversaire d/i.test(e.titre))]) suite.push(`<div class="ev" style="background:${e.c ?? '#fff'}">${+j.slice(8)}/${j.slice(5, 7)} ${h(e.titre)}</div>`); }
+  return moities(`${tete}<div class="sem">${jours.slice(0, 4).join('')}</div>`, `${saisie}<div class="sem">${jours.slice(4).join('')}<div class="jr suite"><h3>Ensuite</h3>${suite.join('') || '<p class="gris">Rien de prévu.</p>'}</div></div>`);
+}
+function editeur(d, ss) { const s = choisi.seance && ss.find(x => x.seance === choisi.seance), e = choisi.ref && evenements().find(x => x.ref === choisi.ref), x = s || e; if (!x) return '';
+  return `<form class="carte edition" data-f="edit"><h2>${h(s ? PROGRAMME[s.seance].nom : e.titre)}</h2>${e ? `<input name="titre" value="${h(e.titre)}" aria-label="Titre" required>` : ''}<div class="rang" style="margin:8px 0"><input type="date" name="jour" value="${x.jour}" aria-label="Jour" ${s ? `min="${d}" max="${ajoute(d, 6)}"` : ''} required><input type="time" name="heure" value="${x.heure ?? ''}" aria-label="Heure" ${s ? 'required' : ''}></div><div class="rang"><button class="v pousse">Enregistrer</button>${e ? '<button type="button" data-a="suppr-ev">Supprimer</button>' : ''}<button type="button" data-a="ferme">Fermer</button></div></form>`; }
+function vueProgres() {
+  const N = E.niveau, D = [['force', 'Force', '--rouge'], ['endurance', 'Endurance', '--bleu'], ['finances', 'Finances', '--jaune'], ['quotidien', 'Quotidien', '--vert']], but = { bebe: [5000, 'Voltécoa'], ado: [20000, 'Voltzalcoatl'] }[E.stade], n = E.semaines[lundi(J)] ?? 0;
+  const R = [['couche', 'Développé couché'], ['squat', 'Squat'], ['roumain', 'Soulevé de terre roumain'], ['rowing', 'Rowing']].map(([id, nom]) => [nom, rangAcquis(meilleures(id), 'charge')]);
+  const parS = {}; for (const a of series('tractions')) parS[a.sess] = (parS[a.sess] ?? 0) + a.reps; R.push(['Tractions', rangAcquis(Object.values(parS), 'reps')]);
+  R.push(['Natation 2,5 km', rangAcquis(A.filter(a => a.type === 'seance' && a.seance === 'natation' && a.metres >= 2500).map(a => a.secondes * 2500 / a.metres), 'temps')]);
+  return moities(`<div class="carte" style="background:#e4d2ff"><p class="gris">Niveau général</p><p class="gros">Niveau ${N.n}</p><div class="jauge"><div style="width:${100 * N.dans / N.pour}%;background:#7a35d9"></div></div><p>Encore ${N.pour - N.dans} XP avant le ${N.n + 1}</p>${but ? `<p class="gris">${but[1]} à ${but[0].toLocaleString('fr-FR')} XP, tu en as ${E.xp.toLocaleString('fr-FR')}</p>` : ''}</div>
+  <div class="carte"><h2>Mes pouvoirs</h2>${D.map(([k, nom, c]) => { const v = niveau(E.domaines[k]); return `<div class="dom"><span>${nom}</span><div class="jauge"><div style="width:${100 * v.dans / v.pour}%;background:var(${c})"></div></div><b>${v.n}</b></div>`; }).join('')}</div>`, `<div class="carte"><h2>Ma semaine</h2><p>${n} séance${n > 1 ? 's' : ''} sur 5, objectif 4. Série : ${E.serie} semaine${E.serie > 1 ? 's' : ''}.</p><div class="rang" style="margin-top:8px"><span class="pousse">${E.jokers} joker${E.jokers > 1 ? 's' : ''} ce mois-ci</span>${E.jokers > 0 ? '<button class="petit" data-a="joker">Utiliser</button>' : ''}</div></div>
+  <div class="carte"><h2>Mes rangs</h2>${R.map(([nom, r]) => `<div class="rang" style="margin-top:6px"><span class="pousse">${nom}</span><b>${r ? `${r.nom} ${r.palier}` : 'À venir'}</b></div>`).join('')}</div>`);
+}
+const meilleures = id => { const m = {}; for (const a of series(id)) m[a.sess] = Math.max(m[a.sess] ?? 0, force1(a.charge, a.reps)); return Object.values(m); };
+const carteNuage = () => { if (S.estDemo) return ''; const d = S.relit('derniere', null), e = N.etatNuage;
+  return `<div class="carte"><h2>OneDrive et Outlook</h2><p>${e.erreur ? h(e.erreur) : e.enCours ? 'Synchro en cours…' : !N.relie() ? 'Pas encore connecté. Le hub n’écrira que dans OneDrive/Hub et dans un agenda « Hub ».' : d ? `À jour, ${new Date(d).toLocaleString('fr-FR', { weekday: 'long', hour: '2-digit', minute: '2-digit' })}.` : 'Connecté.'}</p>
+  <div class="rang" style="margin-top:8px">${!N.relie() || e.erreur === 'Il faut te reconnecter.' ? '<button class="p" data-a="connecter">Se connecter</button>' : '<button data-a="synchro">Synchroniser</button><button class="petit x" data-a="deconnecter">Déconnecter</button>'}</div></div>`; };
+const vueReglages = () => moities(`<h1>Réglages</h1><form class="carte" data-f="anniv"><h2>Ajouter un anniversaire</h2><div class="rang" style="margin-top:8px"><input name="n" placeholder="Prénom" aria-label="Prénom" required><input type="date" name="j" aria-label="Date" required><button class="p">OK</button></div></form>
+  <div class="carte"><h2>Pause</h2><p>Malade ou en vacances : la série est gelée et Voltli ne boude pas.</p><button data-a="pause" style="margin-top:8px">${E.enPause ? 'En pause' : 'Mettre en pause 7 jours'}</button></div>`, `<div class="carte"><h2>Mes quêtes</h2>${E.quetes.filter(q => !q.supprimee && (q.jours || q.le >= J)).map(q => `<div class="rang" style="margin-top:6px"><span class="pousse">${h(q.titre)}</span><button class="petit" data-a="repete" data-id="${h(q.ref)}">${q.jours ? 'Tous les jours' : 'Une fois'}</button><button class="petit" data-a="suppr-q" data-id="${h(q.ref)}">Supprimer</button></div>`).join('') || '<p>Aucune pour l’instant.</p>'}</div>
+  ${carteNuage()}<div class="carte"><h2>Sauvegarde</h2><p>${A.length} actions sur cet appareil.${E.erreurs ? ` ${E.erreurs} ligne(s) illisible(s), conservées.` : ''} </p>${window.Pont ? '' : '<button data-a="export" style="margin-top:8px">Télécharger mes données</button>'}</div>`);
+const avis = () => { const b = S.relit('budget', null); return b && brief(b, J, heureLocale(mtn()), eur); }, TONS = { bon: '#cff5b4', haut: '#ffd0c9', attente: '#fff9ea' };
+/** Brief du matin : court sur la page du jour, complet sur la page Budget. */
+function carteBrief(court) { const a = avis(); if (!a) return ''; const l = court ? a.lignes.slice(0, 1) : a.lignes;
+  return court ? `<button class="quete" data-a="vue" data-id="budget" style="background:${TONS[a.ton]}"><span class="pousse">${h(a.titre)}${l.map(x => `<br><span class="gris">${h(x)}</span>`).join('')}</span><span class="gris">Budget</span></button>`
+    : `<div class="carte" style="background:${TONS[a.ton]}"><p class="gris">Brief du matin</p><h2>${h(a.titre)}</h2>${l.map(x => `<p>${h(x)}</p>`).join('')}</div>`; }
+function vueBudget() {
+  const b = S.relit('budget', null), ouvrir = '<button data-a="ouvrir-budget">Ouvrir Mon budget</button>';
+  if (!b) return moities(`<h1>Budget</h1><div class="carte"><p>${N.relie() ? 'Je lis « Mon budget » à la prochaine synchro.' : 'Connecte le hub à OneDrive dans Réglages pour voir ton budget ici.'}</p></div>`, ouvrir);
+  const p = pointBudget(b, J), mois = m => new Date(m + '-15T12:00').toLocaleDateString('fr-FR', { month: 'long' }), pl = p.plan, sv = b.plans[b.suivant], E2 = [...b.enveloppes, { id: 'especes', icone: '💶', nom: 'Retraits d’espèces' }, { id: 'autres', icone: '❔', nom: 'Non classé' }, { id: 'fixe', icone: '📌', nom: 'Abonnements, charges' }];
+  const vieux = (Date.now() + decal - new Date(b.maj)) > 864e5, lignes = E2.filter(e => p.cats[e.id] || pl?.env[e.id]).map(e => ({ ...e, v: p.cats[e.id] ?? 0, max: pl?.env[e.id] ?? 0 })).sort((x, y) => y.v - x.v), haut = Math.max(1, ...lignes.map(l => l.v));
+  const barre = l => { const trop = pl && l.v > l.max; return `<div class="env"><span class="pousse">${l.icone} ${h(l.nom)}</span><b>${eur(l.v)}${pl ? ` / ${eur(l.max)}` : ''}</b><div class="jauge"><div style="width:${cache() ? 0 : Math.min(100, 100 * l.v / (pl ? l.max || 1 : haut))}%;background:var(${trop ? '--rouge' : '--vert'})"></div></div></div>`; };
+  return moities(`<div class="rang tete"><h1 class="pousse">Budget</h1>${surDuo ? `<button class="petit" data-a="montre">${cache() ? 'Voir les montants' : 'Cacher'}</button>` : ''}</div>
+  ${carteBrief(false)}<div class="carte" style="background:#ffe9b0"><p class="gris">Dépenses courantes, ${mois(J.slice(0, 7))}</p><p class="gros">${eur(p.depense)}</p>${pl ? `<div class="jauge"><div style="width:${cache() ? 0 : Math.min(100, 100 * p.depense / (pl.total || 1))}%;background:var(${p.reste < 0 ? '--rouge' : '--vert'})"></div></div><p>${p.reste < 0 ? `Dépassé de ${eur(-p.reste)}, sur ${eur(pl.total)} prévus.` : `Reste ${eur(p.reste)} sur ${eur(pl.total)}, soit ${eur(p.parJour)} par jour.`}</p>` : `<p>Pas de budget prévu pour ${mois(J.slice(0, 7))}.</p>`}</div>
+  <div class="carte"><div class="rang"><h2 class="pousse">Hier</h2><b>${eur(p.totalHier, 2)}</b></div>${p.hier.map(o => `<div class="rang" style="margin-top:6px"><span class="pousse">${h(o.nom)}</span><span>${eur(o.montant, 2)}</span></div>`).join('') || '<p>Aucune dépense reçue pour l’instant.</p>'}</div>
+  ${sv ? `<div class="carte"><h2>Prévu en ${mois(b.suivant)}</h2><p>${eur(sv.total)} de dépenses courantes, ${eur(sv.fixes)} de charges fixes.</p></div>` : ''}`,
+  `<div class="carte"><h2>Par catégorie</h2>${lignes.map(barre).join('') || '<p>Rien ce mois-ci.</p>'}</div>
+  <div class="carte"><h2>Mes banques</h2>${b.banques.map(x => `<p>${h(x.nom)} : ${x.ok ? 'à jour' : 'dernier essai raté'}, dernière opération le ${+x.derniere.slice(8)}/${x.derniere.slice(5, 7)}.</p>`).join('')}<p class="gris">${vieux ? 'Attention, données de plus de 24 h : ' : 'Données du '}${new Date(b.maj).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}. Les achats Amex n’arrivent que si tu importes le relevé.</p></div>${ouvrir}`);
+}
+const V = { budget: vueBudget, seance: vueSeance, agenda: vueAgenda, progres: vueProgres, reglages: vueReglages };
+/** Garde la même image de Voltli tant que l'animation ne change pas, sinon elle repartirait à zéro. */
+function dessineJour() {
+  const z = $('#jour'), y = z.scrollTop, avant = $('#masc img'); z.innerHTML = vueJour(); const neuve = $('#masc img');
+  if (avant?.getAttribute('src') === neuve.getAttribute('src')) neuve.replaceWith(avant); z.scrollTop = y;
+}
+let appui = false, enAttente = false, tire = null;
+/** Redessiner sous le doigt ferait perdre l'appui : on attend qu'il soit relevé. */
+const relache = () => setTimeout(() => { appui = false; if (enAttente && !tire) rendre(); }, 60);
+addEventListener('pointerdown', () => { appui = true; }, true); addEventListener('pointerup', relache, true); addEventListener('pointercancel', relache, true);
+function rendre(force) {
+  if ((appui || tire) && !force) { enAttente = true; return; } enAttente = false;
+  const m = mode(), v = vue === 'jour' && m !== 'tel' ? 'progres' : vue, nuit = heureLocale(mtn()) >= '22:30' || heureLocale(mtn()) < '06:30' || (surDuo && Date.now() - touche > 3e5);
+  document.body.className = `${m} v-${v} ${nuit ? 'nuit' : ''} ${etale() ? 'etale' : ''}`;
+  $('#nav').innerHTML = VUES.filter(([k]) => m !== 'pc' || k !== 'jour').map(([k, n]) => `<button data-a="vue" data-id="${k}" class="${k === (m === 'pc' ? v : vue) ? 'on' : ''}">${n}</button>`).join('');
+  const saisie = !force && document.activeElement?.closest('input,select'); // ne jamais effacer une saisie en cours
+  if (!(saisie && $('#jour').contains(saisie))) dessineJour();
+  if (V[v] && !(saisie && $('#vue').contains(saisie))) { const y = $('#vue').scrollTop; $('#vue').dataset.v = v; $('#vue').innerHTML = V[v](); $('#vue').scrollTop = y; }
+}
+const va = v => { vue = v; S.note('vue', v); choisi = null; rendre(true); $('#vue').scrollTop = 0; };
+function finSeance(c, extra) {
+  const p = PROGRAMME[c.seance], ex = p.exercices.filter(x => !c.passes.includes(x.id)); let f = extra;
+  if (!f) { const prevu = ex.length * 3, faites = ex.reduce((n, x) => n + Math.min(3, series(x.id).filter(a => a.sess === c.sess).length), 0);
+    const record = ex.some(x => { const av = series(x.id).filter(a => a.sess !== c.sess).map(a => force1(a.charge, a.reps)), ap = series(x.id).filter(a => a.sess === c.sess).map(a => force1(a.charge, a.reps)); return av.length && ap.length && Math.max(...ap) > Math.max(...av); }); f = { faites, prevues: prevu, record }; }
+  if (!f.prevues || f.faites / f.prevues < 0.5) return toast('Il faut au moins la moitié des séries pour valider.');
+  S.note('encours', null); agir({ type: 'seance', seance: c.seance, sess: c.sess, ...f, jour: c.jour }, f.faites >= f.prevues ? 'Séance complète !' : 'Séance courte validée.'); va('jour');
+}
+const ACTES = {
+  connecter: () => N.connecter(), synchro: () => synchro(), deconnecter: () => { if (confirm('Déconnecter cet appareil ? Tes données restent ici et dans OneDrive.')) { N.deconnecter(); rendre(true); } },
+  montre: () => { visible = cache() ? Date.now() + 15000 : 0; rendre(true); setTimeout(rendre, 15100); }, 'ouvrir-budget': () => { const u = 'https://aminemeg.github.io/mon-budget/'; window.Pont ? Pont.ouvrir(u) : window.open(u, '_blank', 'noopener'); },
+  vue: d => va(d.id), sem: d => { sem = d.id === '0' ? 0 : sem + +d.id; choisi = null; rendre(true); }, ferme: () => { choisi = null; rendre(true); },
+  caresse: () => { fete = Date.now() + 3000; rendre(); setTimeout(rendre, 3100); }, annuler: d => { S.ajouter({ type: 'annule', cible: d.id, jour: J }, mtn()); lireTout(); $('#toast').classList.remove('on'); rendre(true); },
+  quete: d => { const q = quetesDuJour().find(x => x.ref === d.id); if (q.fait) return defaire(a => a.type === 'quete' && a.ref === d.id); agir({ type: 'quete', ref: d.id, domaine: q.domaine, principale: !!q.principale }, 'Quête validée.'); },
+  repas: () => E.jours[J]?.repas ? defaire(a => a.type === 'repas') : agir({ type: 'repas' }, 'Repas notés.'),
+  'ouvrir-seance': d => { va('seance'); choisi = d.id; rendre(true); }, commencer: d => { S.note('encours', { seance: d.id, jour: J, sess: `${J}-${d.id}-${Date.now().toString(36)}`, courte: !!d.courte, passes: [] }); choisi = null; rendre(true); },
+  douleur: d => { const c = S.relit('encours'); c.passes.push(d.id); S.note('encours', c); toast('Exercice passé, sans pénalité. Si la douleur dure, demande un avis médical.'); rendre(true); },
+  terminer: () => finSeance(S.relit('encours')), abandon: () => { if (confirm('Quitter la séance ? Les séries notées sont gardées.')) { S.note('encours', null); va('jour'); } },
+  edit: d => { choisi = d.ref ? { ref: d.ref } : { seance: d.seance }; rendre(true); $('#vue').scrollTop = 0; }, 'suppr-ev': () => { const ref = choisi.ref; choisi = null; agir({ type: 'evenement-suppr', ref }, 'Supprimé.', false); rendre(true); },
+  joker: () => { const l = lundi(J), cible = jourSemaine(J) === 0 && !((E.semaines[ajoute(l, -7)] ?? 0) >= 4) && E.semaines[ajoute(l, -7)] !== undefined ? ajoute(l, -7) : l; agir({ type: 'joker', semaine: cible }, 'Joker posé.'); },
+  pause: () => E.enPause ? defaire(a => a.type === 'pause' && a.au >= J, false) : agir({ type: 'pause', du: J, au: ajoute(J, 6) }, 'En pause pour 7 jours.'),
+  repete: d => { const q = E.quetes.find(x => x.ref === d.id); agir({ type: 'modifier', ref: d.id, ...(q.jours ? { jours: null, le: J } : { jours: [0, 1, 2, 3, 4, 5, 6], le: null }) }, 'Quête modifiée.', false); },
+  'suppr-q': d => agir({ type: 'supprimer', ref: d.id }, 'Quête supprimée.', false),
+  export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([S.texteJournal()], { type: 'application/x-ndjson' })); a.download = `hub-${S.appareil}-${J}.jsonl`; a.click(); },
+};
+function defaire(test, jour = true) { const a = A.filter(x => test(x) && (!jour || x.jour === J)); for (const x of a) S.ajouter({ type: 'annule', cible: x.id, jour: J }, mtn()); fete = 0; lireTout(); toast('Annulé.'); rendre(true); }
+const nouvelEv = e => { S.ajouter({ type: 'evenement', ref: 'e' + Date.now().toString(36), jour: J, ...e }, mtn()); lireTout(); };
+const modifEv = (ref, e) => agir({ type: 'evenement-modif', ref, ...e }, 'Rendez-vous modifié.', false);
+const bougeSeance = (seance, vers, heure) => agir({ type: 'deplacer', semaine: ajoute(lundi(J), sem * 7), seance, vers, heure }, 'Séance déplacée.', false);
+const FORMES = {
+  quete: f => { const libres = E.quetes.filter(q => due(q, J) && !q.principale).length; if (libres >= 3) return toast('Trois quêtes secondaires au maximum. Termine ou supprime-en une.'); agir({ type: 'creer', ref: 'q' + Date.now().toString(36), titre: f.t.value.trim(), domaine: 'quotidien', le: J }, 'Quête ajoutée.', false); },
+  phrase: f => { const c = comprendre(f.t.value, J); if (!c) return toast('Je n’ai pas compris la date. Essaie « Dentiste jeudi 18h ».'), false; const { jour, ...r } = c; nouvelEv({ ...r, pour: jour }); toast(`${c.titre}, ${jolie(jour)}${c.heure ? ' à ' + c.heure : ''}`); },
+  anniv: f => { nouvelEv({ titre: `Anniversaire de ${f.n.value.trim()}`, pour: f.j.value, annuel: true, heure: null }); toast('Anniversaire ajouté.'); },
+  serie: (f, d) => { const c = S.relit('encours'); agir({ type: 'serie', exo: d.exo, n: +d.n, sess: c.sess, charge: +f.c.value, reps: +f.r.value, jour: c.jour }, 'Série notée.'); repos(); },
+  natation: f => { const m = +f.d.value; const av = A.filter(a => a.type === 'seance' && a.seance === 'natation' && a.metres >= 2500).map(a => a.secondes / a.metres), v = f.m.value * 60 / m; finSeance(S.relit('encours'), { faites: Math.min(m, 2500), prevues: 2500, metres: m, secondes: Math.round(f.m.value * 60), record: m >= 2500 && av.length > 0 && v < Math.min(...av) }); },
+  edit: f => { const x = choisi; choisi = null; x.seance ? bougeSeance(x.seance, f.jour.value, f.heure.value) : modifEv(x.ref, { pour: f.jour.value, heure: f.heure.value || null, titre: f.titre.value.trim() }); },
+};
+
+const repos = () => S.note('repos', Date.now() + 90000);
+setInterval(() => { const e = $('#repos'); if (!e) return; const s = Math.ceil((S.relit('repos', 0) - Date.now()) / 1000); e.hidden = s < -20; e.textContent = s > 0 ? `Repos ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : 'C’est reparti'; }, 250);
+document.addEventListener('click', e => { touche = Date.now(); const b = e.target.closest('[data-a]'); if (b && b.tagName !== 'FORM') ACTES[b.dataset.a]?.(b.dataset); });
+document.addEventListener('submit', e => { e.preventDefault(); const f = e.target; if (FORMES[f.dataset.f]?.(f.elements, f.dataset) !== false) { document.activeElement?.blur(); rendre(true); } });
+document.addEventListener('change', e => { if (e.target.dataset.c === 'seance') { choisi = e.target.value; rendre(true); } });
+document.addEventListener('dragstart', e => { const b = e.target.closest?.('.ev[draggable=true]'); if (b) { tire = { ...b.dataset }; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', ''); } });
+const cible = e => tire && e.target.closest?.('.jr');
+document.addEventListener('dragover', e => { const c = cible(e); document.querySelectorAll('.cible').forEach(x => x !== c && x.classList.remove('cible')); if (c) { e.preventDefault(); c.classList.add('cible'); } });
+document.addEventListener('dragend', () => { tire = null; relache(); document.querySelectorAll('.cible').forEach(x => x.classList.remove('cible')); });
+document.addEventListener('drop', e => { const c = cible(e); if (!c) return; e.preventDefault(); const x = tire; tire = null;
+  if (x.seance) bougeSeance(x.seance, c.dataset.jour, seances(ajoute(lundi(J), sem * 7)).find(s => s.seance === x.seance).heure);
+  else { const v = evenements().find(z => z.ref === x.ref); modifEv(x.ref, { titre: v.titre, heure: v.heure, pour: c.dataset.jour }); } rendre(true); });
+addEventListener('storage', () => { lireTout(); rendre(); });
+addEventListener('resize', () => rendre()); document.addEventListener('visibilitychange', () => { if (!document.hidden) { lireTout(); rendre(); } });
+let minute = ''; setInterval(() => { const n = heureLocale(mtn()); if (n !== minute) { minute = n; lireTout(); rendre(); } }, 1000);
+if (surDuo) setInterval(() => { const k = Math.floor(Date.now() / 6e4) % 4; $('#cadre').style.transform = `translate(${[0, 2, 2, 0][k]}px,${[0, 0, 2, 2][k]}px)`; }, 6e4); // anti-marquage OLED
+/** App du Duo : programme les rappels des 7 prochains jours, même hors ligne. */
+let derniersRappels = '';
+function rappels() {
+  if (!window.Pont) return; const l = [], met = (jour, heure, avant, titre, texte) => { const t = new Date(`${jour}T${heure}`).getTime() - avant * 6e4; if (t > Date.now()) l.push({ t, titre, texte }); };
+  for (let i = 0; i < 8; i++) { const j = ajoute(J, i), s = seances(lundi(j)).find(x => x.jour === j);
+    if (!E.enPause && s && s.etat !== 'faite') met(j, s.heure, 45, PROGRAMME[s.seance].nom, `Séance à ${s.heure}.`);
+    if (N.relie()) met(j, '08:45', 0, 'Brief budget', 'Ton avis sur les dépenses d’hier.');
+    if (!E.enPause) met(j, '20:30', 0, 'Bilan du soir', 'Quêtes et repas : deux minutes.');
+    for (const e of evLe(j)) if (e.heure) met(j, e.heure, e.rappelMin ?? 30, e.titre, `À ${e.heure}.`);
+    for (const [n, m] of [[0, 'Aujourd’hui.'], [1, 'Demain.'], [7, 'Dans une semaine.']]) for (const e of evLe(ajoute(j, n))) if (e.annuel) met(j, '09:00', 0, e.titre, m); }
+  const json = JSON.stringify(l.sort((a, b) => a.t - b.t).slice(0, 60)); if (json !== derniersRappels) { derniersRappels = json; Pont.rappels(json); }
+}
+/** Synchro au lancement, 4 s après une action, au retour sur la page et toutes les 2 minutes. */
+async function synchro() {
+  if (S.estDemo || !N.relie()) return; const f = N.synchro({ actions: () => S.charger().actions, aujourdhui: jourLocal(new Date()), maintenant: Date.now(), seances: l => { lireTout(); return seances(l); } });
+  if (vue === 'reglages') rendre(); await f; const avant = E; lireTout(); feter(avant); rendre();
+}
+let bientot; S.surAjout(() => { clearTimeout(bientot); bientot = setTimeout(synchro, 4000); });
+async function revenir(adresse) { if (await N.retour(adresse)) toast('Connecté à Microsoft.'); await synchro(); rendre(true); }
+window.hubRetour = () => { const u = window.Pont?.retour(); if (u) revenir(u); };
+addEventListener('online', synchro); setInterval(synchro, 12e4); document.addEventListener('visibilitychange', () => { if (!document.hidden) synchro(); });
+lireTout(); rendre(true);
+if (window.Pont) { hubRetour(); synchro(); } else if (P.has('state')) revenir(location.href); else synchro();

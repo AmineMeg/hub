@@ -1,0 +1,53 @@
+import { ajoute, lundi, jourLocal, heureLocale } from './dates.js';
+import { lireBudget } from './budget.js';
+import { depuisSante } from './sante.js';
+import { PROGRAMME } from './seances.js'; import { evenements, signature, comparer } from './agenda.js';
+export const PROP = 'String {6b1f0c52-6d0e-4b7e-9a35-52f1c1d0a8e7} Name hub';
+const utc = d => ({ dateTime: d.toISOString().slice(0, 19), timeZone: 'UTC' }), lieu = d => new Date(d.dateTime.slice(0, 19) + 'Z');
+export function versGraph(v) {
+  const c = { subject: v.titre, singleValueExtendedProperties: v.ref ? [{ id: PROP, value: JSON.stringify({ ref: v.ref, sig: signature(v) }) }] : [] };
+  if (v.heure) { const d = new Date(`${v.jour}T${v.heure}`); Object.assign(c, { isAllDay: false, start: utc(d), end: utc(new Date(+d + (v.dureeMin ?? 60) * 6e4)), isReminderOn: true, reminderMinutesBeforeStart: v.rappelMin ?? 30 }); }
+  else Object.assign(c, { isAllDay: true, showAs: 'free', start: { dateTime: v.jour + 'T00:00:00', timeZone: 'UTC' }, end: { dateTime: ajoute(v.jour, 1) + 'T00:00:00', timeZone: 'UTC' }, isReminderOn: true, reminderMinutesBeforeStart: v.rappelMin ?? 900 });
+  if (v.annuel) c.recurrence = { pattern: { type: 'absoluteYearly', interval: 1, month: +v.jour.slice(5, 7), dayOfMonth: +v.jour.slice(8) }, range: { type: 'noEnd', startDate: v.jour } };
+  return c;
+}
+export function depuisGraph(e) {
+  const p = e.singleValueExtendedProperties?.find(x => x.id.toLowerCase() === PROP.toLowerCase()); let lien = {}; try { lien = JSON.parse(p.value); } catch { /* pas créé par le hub */ }
+  const d = lieu(e.start), duree = (lieu(e.end) - d) / 6e4, motif = e.recurrence?.pattern, annuel = motif?.type === 'absoluteYearly' && (motif.interval ?? 1) === 1;
+  return { id: e.id, ref: lien.ref ?? null, sig: lien.sig, titre: e.subject?.trim() || 'Sans titre', jour: e.isAllDay ? e.start.dateTime.slice(0, 10) : jourLocal(d), heure: e.isAllDay ? null : heureLocale(d), annuel, dureeMin: duree, rappelMin: e.isReminderOn ? e.reminderMinutesBeforeStart : undefined, importable: (!e.recurrence || annuel) && duree <= 1440 };
+}
+async function tout(api, chemin) { const l = []; for (let p = chemin; p;) { const r = await api('GET', p); l.push(...r.value); p = r['@odata.nextLink']; } return l; }
+
+/** Journaux : chaque appareil n'écrit que son propre fichier dans OneDrive\Hub. */
+async function journaux({ api, telecharge, stock, aujourdhui }) {
+  const depose = (nom, t) => api('PUT', `/me/drive/root:/Hub/${nom}.jsonl:/content`, t), texte = stock.texte();
+  if (texte && stock.lit('envoye', 0) !== texte.length) { await depose(`donnees/${stock.appareil}`, texte); stock.note('envoye', texte.length); }
+  if (texte && stock.lit('sauvegarde', '') !== lundi(aujourdhui)) { await depose(`sauvegardes/${stock.appareil}-${lundi(aujourdhui)}`, texte); stock.note('sauvegarde', lundi(aujourdhui)); }
+  const avant = stock.lit('autres', {}), apres = { ...avant }; let change = false;
+  for (const f of await tout(api, '/me/drive/root:/Hub/donnees:/children?$top=200')) {
+    const nom = f.name.replace(/\.jsonl$/, ''); if (nom === f.name || nom === stock.appareil || avant[nom]?.eTag === f.eTag) continue;
+    apres[nom] = { eTag: f.eTag, texte: await telecharge(f) }; change = true;
+  }
+  if (change) stock.note('autres', apres);
+}
+async function agendas({ api, stock, actions, aujourdhui, maintenant, seances }) {
+  const liste = await tout(api, '/me/calendars?$select=id,name&$top=100'); let hub = liste.find(c => c.id === stock.lit('agendaHub', null)) ?? liste.find(c => c.name === 'Hub');
+  if (!hub) hub = await api('POST', '/me/calendars', { name: 'Hub' });
+  if (stock.lit('agendaHub', null) !== hub.id) stock.note('agendaHub', hub.id);
+  const base = `/me/calendars/${hub.id}/events`; // seule adresse d'écriture dans Outlook
+  const outlook = (await tout(api, `${base}?$top=200&$select=id,subject,start,end,isAllDay,recurrence,isReminderOn,reminderMinutesBeforeStart&$expand=singleValueExtendedProperties($filter=id eq '${PROP}')`)).map(depuisGraph);
+  const voulus = [...evenements(actions()), ...[lundi(aujourdhui), ajoute(lundi(aujourdhui), 7)].flatMap(semaine => seances(semaine).filter(s => s.etat !== 'ratee').map(s => ({ ref: `s:${semaine}:${s.seance}`, semaine, seance: s.seance, figee: s.etat === 'faite', titre: PROGRAMME[s.seance].nom, jour: s.jour, heure: s.heure, rappelMin: 45, dureeMin: s.heure < '11:00' ? 90 : 60 })))];
+  const r = comparer({ voulus, outlook, actions: actions(), agenda: hub.id, aujourdhui, maintenant });
+  for (const v of r.creer) { await api('POST', base, { ...versGraph(v), transactionId: `hub-${v.ref}` }); stock.ajouter({ type: 'lie', ref: v.ref, agenda: hub.id, auto: true }); }
+  for (const { id, v } of r.modifier) await api('PATCH', `${base}/${id}`, versGraph(v));
+  for (const id of r.supprimer) await api('DELETE', `${base}/${id}`);
+  for (const a of r.actions) stock.ajouter({ ...a, auto: true });
+  for (const { id, ref, sig } of r.signer) await api('PATCH', `${base}/${id}`, { singleValueExtendedProperties: [{ id: PROP, value: JSON.stringify({ ref, sig }) }] });
+  const de = ajoute(lundi(aujourdhui), -7), a = ajoute(aujourdhui, 60), lus = [], montre = [];
+  for (const c of liste) if (c.id !== hub.id) for (const e of await tout(api, `/me/calendars/${c.id}/calendarView?startDateTime=${de}T00:00:00Z&endDateTime=${a}T00:00:00Z&$top=200&$select=id,subject,start,end,isAllDay,isCancelled`)) if (!e.isCancelled) { const x = depuisGraph(e); if (c.name === 'Santé') montre.push(x); else lus.push({ titre: x.titre, jour: x.jour, heure: x.heure }); }
+  for (const s of depuisSante(montre, actions(), aujourdhui)) stock.ajouter(s);
+  if (JSON.stringify(lus) !== JSON.stringify(stock.lit('agendas', []))) stock.note('agendas', lus);
+  return r;
+}
+export async function synchroniser(c) { await journaux(c); const r = await agendas(c); await lireBudget(c).catch(() => {}); // facultatif : une panne ici ne bloque pas le reste
+  if (c.stock.texte().length !== c.stock.lit('envoye', 0)) await journaux(c); return r; }
